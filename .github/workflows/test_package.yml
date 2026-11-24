@@ -61,7 +61,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
       - name: Install the lowest version each dependency declares
-        run: uv pip install --resolution lowest-direct ".[video]" "pytest>=8"
+        run: uv pip install --resolution lowest-direct ".[hdf5,video]" "pytest>=8"
 
       - name: Test
         run: pytest tests
