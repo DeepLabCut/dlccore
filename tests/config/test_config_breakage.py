@@ -284,7 +284,7 @@ def test_migration_skipped_on_typed_construction(monkeypatch, kwargs):
     ``MyCfg(epochs=100)`` is current-schema construction, not loading an old file.
     Migration should only run via ``from_dict`` / ``from_yaml``.
     """
-    monkeypatch.setattr(versioning, "CURRENT_CONFIG_VERSION", 1)
+    monkeypatch.setitem(versioning.CURRENT_CONFIG_VERSIONS, "_TypedConstructionCfg", 1)
 
     cfg = _TypedConstructionCfg(**kwargs)
 
