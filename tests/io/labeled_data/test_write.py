@@ -155,7 +155,7 @@ def test_a_written_file_carries_the_writer_stamp_and_a_fixture_does_not(tmp_path
 def test_the_stamp_is_stored_as_plain_strings_never_as_a_pickle(tmp_path: Path) -> None:
     path = tmp_path / "CollectedData_Sc.h5"
     write_labeled_data(_table(FIXTURES_DIR / "single_animal_human.h5"), path, replaces=None)
-    stamp = WriterStamp.current("dlccore.io.labeled_data")
+    stamp = WriterStamp._current("dlccore.io.labeled_data")
 
     raw = path.read_bytes()
     with tables.open_file(str(path)) as h5:

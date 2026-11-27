@@ -200,7 +200,7 @@ def write_wide_labeled_data(labels: LabeledData, path: Path, *, replaces: FileSt
     try:
         temporaries.append(temporary_h5 := _reserve_temporary(path, H5_SUFFIX))
         temporaries.append(temporary_csv := _reserve_temporary(path, CSV_SUFFIX))
-        write_labeled_data_h5(df, temporary_h5, WriterStamp.current(WRITER_NAME))
+        write_labeled_data_h5(df, temporary_h5, WriterStamp._current(WRITER_NAME))
         write_labeled_data_csv(df, temporary_csv)
         _check_unchanged(path, replaces)
         _keep_mode(path, temporary_h5)
