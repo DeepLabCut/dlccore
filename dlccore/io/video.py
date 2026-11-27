@@ -26,8 +26,9 @@ _MAX_FORWARD_DECODE = 8
 class Video:
     """Random access to a video's frames, keeping decoder state between reads.
 
-    A forward jump of at most eight frames decodes forward instead of seeking. Frames are rotated by the video's
-    rotation metadata, as video players show them, and ``width`` and ``height`` are those of the rotated frames.
+    A forward jump of at most eight frames decodes forward instead of seeking, unless the previous read failed. Frames
+    are rotated by the video's rotation metadata, as video players show them, and ``width`` and ``height`` are those of
+    the rotated frames.
     """
 
     def __init__(self, video_path: str | Path) -> None:
@@ -58,7 +59,7 @@ class Video:
         self._width = int(self._stream.get(cv2.CAP_PROP_FRAME_WIDTH))
         self._height = int(self._stream.get(cv2.CAP_PROP_FRAME_HEIGHT))
         self._fps = float(self._stream.get(cv2.CAP_PROP_FPS))
-        self._pos = 0  # next frame to read
+        self._pos: int | None = 0  # next frame to read; None after a failure, until the next seek
 
     def __len__(self) -> int:
         """Return the frame count the container reports.
@@ -110,8 +111,16 @@ class Video:
         if ind != self._pos:
             ok = self._stream.set(cv2.CAP_PROP_POS_FRAMES, ind)
             if not ok:
+                self._pos = None
                 raise OSError(f"{self._path}: failed to seek to frame {ind}")
             self._pos = ind
+
+    def _known_position(self) -> int:
+        """Return the next frame to read; only called once a seek has set it."""
+
+        if self._pos is None:
+            raise RuntimeError(f"{self._path}: stream position unknown after a failed read; seek first.")
+        return self._pos
 
     def _read_next(self) -> np.ndarray:
         """Decode the next frame as RGB.
@@ -120,10 +129,12 @@ class Video:
             IndexError: If no frame could be read.
         """
 
+        position = self._known_position()
         ok, frame = self._stream.read()
         if not ok:
-            raise IndexError(f"{self._path}: could not read frame {self._pos}")
-        self._pos += 1
+            self._pos = None
+            raise IndexError(f"{self._path}: could not read frame {position}")
+        self._pos = position + 1
         return cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 
     def _grab_next(self) -> bool:
@@ -133,10 +144,12 @@ class Video:
             IndexError: If no frame could be grabbed.
         """
 
+        position = self._known_position()
         ok = self._stream.grab()
         if not ok:
-            raise IndexError(f"{self._path}: could not grab frame {self._pos}")
-        self._pos += 1
+            self._pos = None
+            raise IndexError(f"{self._path}: could not grab frame {position}")
+        self._pos = position + 1
         return ok
 
     def read_frame(self, ind: int) -> np.ndarray:
@@ -152,7 +165,7 @@ class Video:
         if ind == self._pos:
             return self._read_next()
 
-        if ind > self._pos and (ind - self._pos) <= _MAX_FORWARD_DECODE:
+        if self._pos is not None and self._pos < ind <= self._pos + _MAX_FORWARD_DECODE:
             while self._pos < ind:
                 self._grab_next()
             return self._read_next()
@@ -194,10 +207,12 @@ class Video:
     def _frames_from(self, start: int) -> Iterator[np.ndarray]:
         self._seek(start)
         while True:
+            position = self._known_position()
             ok, frame = self._stream.read()
             if not ok:
+                self._pos = None
                 return
-            self._pos += 1
+            self._pos = position + 1
             yield cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 
     def __iter__(self) -> Iterator[np.ndarray]:

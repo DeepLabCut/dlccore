@@ -21,7 +21,7 @@ import pytest
 
 cv2 = pytest.importorskip("cv2", reason="OpenCV comes with the optional 'video' extra")
 
-from dlccore.io.video import Video  # noqa: E402
+from dlccore.io.video import _MAX_FORWARD_DECODE, Video  # noqa: E402
 
 if TYPE_CHECKING:
     from deeplabcut.utils.auxfun_videos import VideoReader
@@ -269,6 +269,44 @@ def test_frames_end_where_the_decoder_ends_not_at_the_reported_count(video_path:
 def test_frames_from_outside_the_video_is_an_index_error(video_path: Path, start: int) -> None:
     with Video(video_path) as video, pytest.raises(IndexError, match="out of bounds"):
         video.frames(start)
+
+
+@pytest.fixture
+def damaged_path(video_path: Path, tmp_path: Path) -> Path:
+    """The fixture with a block of zeros mid-file, so some frames in the middle cannot be decoded."""
+
+    data = bytearray(video_path.read_bytes())
+    middle = len(data) // 2
+    data[middle : middle + 400] = bytes(400)
+    path = tmp_path / f"damaged{video_path.suffix}"
+    path.write_bytes(data)
+    return path
+
+
+def _outcome(video: Video, index: int) -> int | str:
+    try:
+        return _index_of(video.read_frame(index))
+    except IndexError:
+        return "IndexError"
+
+
+def test_a_read_after_a_failed_read_returns_no_frame_a_fresh_seek_would_not(damaged_path: Path) -> None:
+    # The stream position is unknown after a failure, so a short forward jump must seek, not decode forward from it.
+    # A fresh seek's frame is allowed too: OpenCV's own seek can land on another frame in damage.
+    with Video(damaged_path) as video:
+        failed = next((index for index in range(N_FRAMES) if _outcome(video, index) == "IndexError"), None)
+        if failed is None:
+            pytest.skip("The damage left every frame decodable.")
+        ahead = range(failed + 1, min(failed + 1 + _MAX_FORWARD_DECODE, N_FRAMES))
+        after_failure = [_outcome(video, index) for index in ahead]
+
+    fresh = []
+    for index in ahead:
+        with Video(damaged_path) as video:
+            fresh.append(_outcome(video, index))
+
+    for index, got, expected in zip(ahead, after_failure, fresh, strict=True):
+        assert got in (index, "IndexError", expected), f"frame {index}"
 
 
 def test_a_path_that_is_not_a_file_is_a_file_not_found_error(tmp_path: Path) -> None:
