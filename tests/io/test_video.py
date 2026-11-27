@@ -247,6 +247,30 @@ def test_a_block_read_is_clamped_to_the_video(video_path: Path) -> None:
         assert video.read_frames(5, 5).shape == (0, HEIGHT, WIDTH, 3)
 
 
+def test_iterating_yields_every_frame_in_order(video_path: Path) -> None:
+    with Video(video_path) as video:
+        assert [_index_of(frame) for frame in video] == list(range(N_FRAMES))
+
+
+def test_frames_start_at_the_given_frame_after_other_reads(video_path: Path) -> None:
+    with Video(video_path) as video:
+        video.read_frame(50)
+        assert [_index_of(frame) for frame in video.frames(17)] == list(range(17, N_FRAMES))
+
+
+@pytest.mark.parametrize("reported", [N_FRAMES - 5, N_FRAMES + 5], ids=["too-low", "too-high"])
+def test_frames_end_where_the_decoder_ends_not_at_the_reported_count(video_path: Path, reported: int) -> None:
+    with Video(video_path) as video:
+        video._n_frames = reported
+        assert [_index_of(frame) for frame in video.frames()] == list(range(N_FRAMES))
+
+
+@pytest.mark.parametrize("start", [-1, N_FRAMES])
+def test_frames_from_outside_the_video_is_an_index_error(video_path: Path, start: int) -> None:
+    with Video(video_path) as video, pytest.raises(IndexError, match="out of bounds"):
+        video.frames(start)
+
+
 def test_a_path_that_is_not_a_file_is_a_file_not_found_error(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="does not point to a file"):
         Video(tmp_path)

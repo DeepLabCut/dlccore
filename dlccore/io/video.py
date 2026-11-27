@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 from types import TracebackType
 
@@ -63,7 +64,8 @@ class Video:
         """Return the frame count the container reports.
 
         This uses the ``CAP_PROP_FRAME_COUNT`` estimate for some containers: frames past it cannot be
-        read, and reading a frame before it can still raise ``IndexError``.
+        read by index, and reading a frame before it can still raise ``IndexError``. ``frames()`` reads to the
+        decoder's actual end.
         """
 
         return self._n_frames
@@ -173,6 +175,35 @@ class Video:
             out[i] = self._read_next()
 
         return out
+
+    def frames(self, start: int = 0) -> Iterator[np.ndarray]:
+        """Yield frames from ``start`` in order, as RGB ``uint8`` arrays of shape ``(height, width, 3)``.
+
+        Stops at the first frame the decoder cannot return, not at ``len()``: yields every frame of a video whose
+        reported frame count is too low, and ends early instead of raising on one that is too high. The stream is
+        positioned on the first ``next()``; other reads from this video during the iteration move it.
+
+        Raises:
+            IndexError: If ``start`` is outside the reported frame count.
+        """
+
+        if start < 0 or start >= len(self):
+            raise IndexError(f"Start frame {start} out of bounds for video with {len(self)} frames.")
+        return self._frames_from(start)
+
+    def _frames_from(self, start: int) -> Iterator[np.ndarray]:
+        self._seek(start)
+        while True:
+            ok, frame = self._stream.read()
+            if not ok:
+                return
+            self._pos += 1
+            yield cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+
+    def __iter__(self) -> Iterator[np.ndarray]:
+        """Yield every frame from the first, as ``frames()`` does."""
+
+        return self.frames()
 
     def close(self) -> None:
         """Release the stream."""
