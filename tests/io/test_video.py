@@ -183,8 +183,8 @@ def test_a_block_read_is_clamped_to_the_video(video_path: Path) -> None:
         assert video.read_frames(5, 5).shape == (0, HEIGHT, WIDTH, 3)
 
 
-def test_a_path_that_is_not_a_file_is_a_value_error(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="does not point to a file"):
+def test_a_path_that_is_not_a_file_is_a_file_not_found_error(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="does not point to a file"):
         Video(tmp_path)
 
 
@@ -192,8 +192,10 @@ def test_a_file_opencv_cannot_open_is_an_os_error(tmp_path: Path) -> None:
     path = tmp_path / "not_a_video.mp4"
     path.write_bytes(b"not a video")
 
-    with pytest.raises(OSError, match="could not be opened"):
+    with pytest.raises(OSError, match="could not be opened") as raised:
         Video(path)
+
+    assert str(path) in str(raised.value)
 
 
 class _Refusing:

@@ -35,17 +35,17 @@ class Video:
             video_path: The video file.
 
         Raises:
-            ValueError: If ``video_path`` is not a file.
+            FileNotFoundError: If ``video_path`` is not a file.
             OSError: If OpenCV cannot open it.
         """
 
         if not Path(video_path).is_file():
-            raise ValueError(f'Video path "{video_path}" does not point to a file.')
+            raise FileNotFoundError(f'Video path "{video_path}" does not point to a file.')
 
         self._path = str(video_path)
         self._stream = cv2.VideoCapture(self._path)
         if not self._stream.isOpened():
-            raise OSError("Video could not be opened.")
+            raise OSError(f"{self._path}: video could not be opened by OpenCV.")
 
         self._n_frames = int(self._stream.get(cv2.CAP_PROP_FRAME_COUNT))
         self._width = int(self._stream.get(cv2.CAP_PROP_FRAME_WIDTH))
@@ -54,7 +54,11 @@ class Video:
         self._pos = 0  # next frame to read
 
     def __len__(self) -> int:
-        """Return the frame count OpenCV reports."""
+        """Return the frame count the container reports.
+
+        This uses the ``CAP_PROP_FRAME_COUNT`` estimate for some containers: frames past it cannot be
+        read, and reading a frame before it can still raise ``IndexError``.
+        """
 
         return self._n_frames
 
@@ -98,7 +102,7 @@ class Video:
         if ind != self._pos:
             ok = self._stream.set(cv2.CAP_PROP_POS_FRAMES, ind)
             if not ok:
-                raise OSError(f"Failed to seek to frame {ind}")
+                raise OSError(f"{self._path}: failed to seek to frame {ind}")
             self._pos = ind
 
     def _read_next(self) -> np.ndarray:
@@ -110,7 +114,7 @@ class Video:
 
         ok, frame = self._stream.read()
         if not ok:
-            raise IndexError("Could not read frame")
+            raise IndexError(f"{self._path}: could not read frame {self._pos}")
         self._pos += 1
         return cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 
@@ -123,7 +127,7 @@ class Video:
 
         ok = self._stream.grab()
         if not ok:
-            raise IndexError("Could not grab frame")
+            raise IndexError(f"{self._path}: could not grab frame {self._pos}")
         self._pos += 1
         return ok
 
@@ -131,7 +135,7 @@ class Video:
         """Return frame ``ind`` as an RGB ``uint8`` array of shape ``(height, width, 3)``.
 
         Raises:
-            IndexError: If ``ind`` is outside the video.
+            IndexError: If ``ind`` is outside the reported frame count, or the frame cannot be decoded.
         """
 
         if ind < 0 or ind >= len(self):
