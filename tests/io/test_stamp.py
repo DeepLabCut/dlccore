@@ -17,7 +17,7 @@ from dlccore.io.stamp import WRITER_KEY, WRITER_VERSION_KEY, WriterStamp
 
 
 def test_the_current_stamp_records_the_installed_version() -> None:
-    assert WriterStamp.current("some.writer") == WriterStamp("some.writer", version("dlccore"))
+    assert WriterStamp._current("some.writer") == WriterStamp("some.writer", version("dlccore"))
 
 
 def test_a_stamp_survives_its_metadata_form() -> None:

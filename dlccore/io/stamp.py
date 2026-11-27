@@ -39,8 +39,12 @@ class WriterStamp:
     version: str
 
     @classmethod
-    def current(cls, writer: str) -> WriterStamp:
-        """Return the stamp for ``writer`` at the installed version of this package."""
+    def _current(cls, writer: str) -> WriterStamp:
+        """Return the stamp for one of this package's writers at the installed version of this package.
+
+        Meant for dlccore writers only.
+        Another package should construct ``WriterStamp(writer, version)`` with its own version.
+        """
 
         return cls(writer=writer, version=version(_DISTRIBUTION))
 
