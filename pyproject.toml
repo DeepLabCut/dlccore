@@ -28,7 +28,7 @@ dependencies = [
   "typing-extensions",
 ]
 optional-dependencies.all = [ "dlccore[video]" ]
-optional-dependencies.video = [ "opencv-python-headless>=5" ]
+optional-dependencies.video = [ "opencv-python-headless>=4.10.0.84" ]
 urls.Homepage = "https://github.com/DeepLabCut/dlccore"
 urls.Repository = "https://github.com/DeepLabCut/dlccore"
 
