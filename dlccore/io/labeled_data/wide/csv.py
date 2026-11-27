@@ -32,13 +32,14 @@ def _header_rows_and_index_columns(rows: list[list[str]]) -> tuple[int, int]:
     """Return how many rows hold the header and how many columns hold the row index.
 
     Each header row starts with its level name, followed by one empty cell per further index column. The deepest
-    recognised header wins; with none, both are ``0`` and the file is read without a header.
+    recognised header wins; with none, both are ``0`` and the file is read without a header. A header deeper than
+    the file is never recognised, so a file holding only its header reads as having no frames.
     """
 
     level_names = [row[0] if row else "" for row in rows]
 
     for depth in HEADER_DEPTHS:
-        if header_shape(level_names[:depth]) is not LabeledDataHeaderShape.UNRECOGNISED:
+        if depth <= len(rows) and header_shape(level_names[:depth]) is not LabeledDataHeaderShape.UNRECOGNISED:
             after_name = rows[0][1:]
             empty = next((position for position, cell in enumerate(after_name) if cell), len(after_name))
             return depth, 1 + empty
@@ -50,6 +51,8 @@ def _path_parts_as_text(path: Path, df: pd.DataFrame, header_rows: int) -> pd.Mu
     """Return a path-parts row index as stored."""
 
     names = df.index.names
+    if len(df.index) == 0:  # only a header: no rows left to read the parts from
+        return pd.MultiIndex.from_arrays([[] for _ in names], names=names)
     parts = pd.read_csv(
         path,
         header=None,
@@ -74,7 +77,8 @@ def read_labeled_data_csv(path: Path) -> LabeledDataRead:
     """
 
     try:
-        with path.open(newline="", encoding="utf-8") as stream:
+        # utf-8-sig drops the byte-order mark Excel writes in "CSV UTF-8", as pandas does
+        with path.open(newline="", encoding="utf-8-sig") as stream:
             header_rows, index_columns = _header_rows_and_index_columns(
                 list(islice(csv.reader(stream), max(HEADER_DEPTHS)))
             )

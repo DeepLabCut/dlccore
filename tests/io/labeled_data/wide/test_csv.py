@@ -9,6 +9,7 @@
 # Licensed under GNU Lesser General Public License v3.0
 #
 
+import codecs
 from pathlib import Path
 
 import pandas as pd
@@ -59,6 +60,42 @@ def test_the_layout_is_read_from_the_file(filename: str, header_rows: int, index
     df = read_labeled_data_csv(FIXTURES_DIR / filename).dataframe
 
     assert (df.columns.nlevels, df.index.nlevels) == (header_rows, index_columns)
+
+
+@pytest.mark.parametrize("filename", CSV_FIXTURES)
+def test_a_csv_with_a_byte_order_mark_reads_as_without(tmp_path: Path, filename: str) -> None:
+    # Excel's "CSV UTF-8" starts the file with a byte-order mark, which pandas drops.
+    path = tmp_path / filename
+    path.write_bytes(codecs.BOM_UTF8 + (FIXTURES_DIR / filename).read_bytes())
+
+    with_mark = read_labeled_data_csv(path)
+    without = read_labeled_data_csv(FIXTURES_DIR / filename)
+
+    pd.testing.assert_frame_equal(with_mark.dataframe, without.dataframe)
+    assert classify_labeled_data_read(with_mark) == classify_labeled_data_read(without)
+
+
+@pytest.mark.parametrize(
+    ("filename", "header_rows", "index_columns"),
+    [
+        ("multi_animal_unique_bodyparts.csv", 4, 3),
+        ("single_animal_legacy_index_dlc.csv", 3, 1),
+    ],
+)
+def test_a_csv_holding_only_its_header_reads_as_no_frames(
+    tmp_path: Path, filename: str, header_rows: int, index_columns: int
+) -> None:
+    path = tmp_path / filename
+    lines = (FIXTURES_DIR / filename).read_text().splitlines(keepends=True)
+    path.write_text("".join(lines[:header_rows]))
+
+    read = read_labeled_data_csv(path)
+    header, _row_index = classify_labeled_data_read(read)
+    full_header, _full_row_index = classify_labeled_data_read(read_labeled_data_csv(FIXTURES_DIR / filename))
+
+    assert len(read.dataframe) == 0
+    assert (read.dataframe.columns.nlevels, read.dataframe.index.nlevels) == (header_rows, index_columns)
+    assert header == full_header
 
 
 def test_an_unrecognised_header_is_read_without_one(tmp_path: Path) -> None:
