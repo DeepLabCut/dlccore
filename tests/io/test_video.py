@@ -33,10 +33,13 @@ BASE, LEVEL_OFFSET, LEVEL_STEP = 8, 16, 32
 DIGIT = 32  # side of each digit's square, in pixels
 
 # First, small forward jump, large forward jump to the last, backward, sequential, small forward, large forward.
-# With OpenCV's mp4v writer, keyframes fall every 12 frames; 17, 50 and 59 are inter frames.
+# With OpenCV's mp4v writer, keyframes fall every 12 frames; in the H.264 fixture, every 30. Either way 17, 50 and 59
+# are inter frames.
 ACCESS_ORDER = [0, 5, N_FRAMES - 1, 17, 18, 25, 50]
 
 CODECS = {"MJPG": ".avi", "mp4v": ".mp4"}
+# Encoded by the ffmpeg command line from the mp4v fixture, as OpenCV's wheels cannot write it; with B-frames
+H264_ARGUMENTS = ["-c:v", "libx264", "-x264-params", "keyint=30:min-keyint=30:scenecut=0", "-bf", "2", "-crf", "10"]
 
 # A fixed textured background keeps most of each frame static, so mp4v writes inter frames rather than all keyframes.
 _BACKGROUND = cv2.GaussianBlur(np.random.default_rng(0).integers(0, 256, (HEIGHT, WIDTH, 3), dtype=np.uint8), (9, 9), 3)
@@ -70,7 +73,10 @@ def _write_video(path: Path, fourcc: str) -> bool:
     for index in range(N_FRAMES):
         writer.write(_encoded(index))
     writer.release()
+    return _decodes_every_index(path)
 
+
+def _decodes_every_index(path: Path) -> bool:
     capture = cv2.VideoCapture(str(path))
     decoded = []
     while True:
@@ -82,12 +88,37 @@ def _write_video(path: Path, fourcc: str) -> bool:
     return decoded == list(range(N_FRAMES))
 
 
-@pytest.fixture(scope="module", params=list(CODECS))
+def _mp4v_video(directory: Path) -> Path:
+    path = directory / "indexed.mp4"
+    if not _write_video(path, "mp4v"):
+        pytest.skip("This OpenCV build cannot write and decode back a mp4v video.")
+    return path
+
+
+def _ffmpeg(*arguments: str) -> None:
+    """Run the ffmpeg command line, skipping the test if it is missing or refuses."""
+
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        pytest.skip("ffmpeg is not on PATH.")
+    completed = subprocess.run([ffmpeg, "-y", "-v", "error", *arguments], capture_output=True, text=True, check=False)
+    if completed.returncode != 0:
+        pytest.skip(f"ffmpeg refused {arguments}: {completed.stderr.strip()}")
+
+
+@pytest.fixture(scope="module", params=[*CODECS, "h264"])
 def video_path(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    fourcc = request.param
-    path = tmp_path_factory.mktemp(f"video_{fourcc}") / f"indexed{CODECS[fourcc]}"
-    if not _write_video(path, fourcc):
-        pytest.skip(f"This OpenCV build cannot write and decode back a {fourcc} video.")
+    codec = request.param
+    directory = tmp_path_factory.mktemp(f"video_{codec}")
+    if codec == "h264":
+        path = directory / "indexed_h264.mp4"
+        _ffmpeg("-i", str(_mp4v_video(directory)), *H264_ARGUMENTS, str(path))
+        if not _decodes_every_index(path):
+            pytest.skip("This OpenCV build cannot decode back the H.264 video.")
+        return path
+    path = directory / f"indexed{CODECS[codec]}"
+    if not _write_video(path, codec):
+        pytest.skip(f"This OpenCV build cannot write and decode back a {codec} video.")
     return path
 
 
@@ -96,10 +127,10 @@ def test_the_fixture_encodes_each_index_distinctly() -> None:
     assert [_index_of(_encoded(index)) for index in range(N_FRAMES)] == list(range(N_FRAMES))
 
 
-def test_the_mp4v_fixture_has_inter_frames_at_the_accessed_indices(video_path: Path) -> None:
-    # Control: otherwise the mp4v equivalence tests would only ever land on keyframes.
+def test_the_mp4_fixtures_have_inter_frames_at_the_accessed_indices(video_path: Path) -> None:
+    # Control: otherwise the mp4v and H.264 equivalence tests would only ever land on keyframes.
     if video_path.suffix != ".mp4":
-        pytest.skip("Only the mp4v fixture is meant to have inter frames.")
+        pytest.skip("Only the mp4v and H.264 fixtures are meant to have inter frames.")
     ffprobe = shutil.which("ffprobe")
     if ffprobe is None:
         pytest.skip("ffprobe is not on PATH.")
@@ -123,6 +154,39 @@ def test_video_properties(video_path: Path) -> None:
 
     video.close()
     assert not video._stream.isOpened()
+
+
+@pytest.fixture(scope="module")
+def upright_and_rotated(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
+    """The mp4v fixture, and the same stream with display-matrix metadata rotating it 90 degrees counterclockwise."""
+
+    directory = tmp_path_factory.mktemp("video_rotated")
+    upright = _mp4v_video(directory)
+    rotated = directory / "rotated.mp4"
+    _ffmpeg("-display_rotation", "90", "-i", str(upright), "-c", "copy", str(rotated))
+    return upright, rotated
+
+
+def test_frames_are_rotated_by_the_rotation_metadata(
+    upright_and_rotated: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Every capture opens with OpenCV 4.11.0's default, no rotation, so the test holds on any OpenCV version.
+    open_capture = cv2.VideoCapture
+
+    def opened_without_rotation(*args: object) -> cv2.VideoCapture:
+        capture = open_capture(*args)
+        capture.set(cv2.CAP_PROP_ORIENTATION_AUTO, 0)
+        return capture
+
+    monkeypatch.setattr(cv2, "VideoCapture", opened_without_rotation)
+    upright_path, rotated_path = upright_and_rotated
+
+    with Video(upright_path) as upright, Video(rotated_path) as rotated:
+        assert (rotated.width, rotated.height) == (HEIGHT, WIDTH)
+        for index in ACCESS_ORDER:
+            np.testing.assert_array_equal(
+                rotated.read_frame(index), np.rot90(upright.read_frame(index)), err_msg=f"frame {index}"
+            )
 
 
 def test_a_context_manager_closes_the_video(video_path: Path) -> None:

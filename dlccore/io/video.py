@@ -25,7 +25,8 @@ _MAX_FORWARD_DECODE = 8
 class Video:
     """Random access to a video's frames, keeping decoder state between reads.
 
-    A forward jump of at most eight frames decodes forward instead of seeking.
+    A forward jump of at most eight frames decodes forward instead of seeking. Frames are rotated by the video's
+    rotation metadata, as video players show them, and ``width`` and ``height`` are those of the rotated frames.
     """
 
     def __init__(self, video_path: str | Path) -> None:
@@ -36,7 +37,7 @@ class Video:
 
         Raises:
             FileNotFoundError: If ``video_path`` is not a file.
-            OSError: If OpenCV cannot open it.
+            OSError: If OpenCV cannot open it, or it has rotation metadata OpenCV cannot apply.
         """
 
         if not Path(video_path).is_file():
@@ -46,6 +47,11 @@ class Video:
         self._stream = cv2.VideoCapture(self._path)
         if not self._stream.isOpened():
             raise OSError(f"{self._path}: video could not be opened by OpenCV.")
+        # OpenCV 4.11.0 alone defaults to off; 4.10 and 4.12 onwards default to on
+        rotates = self._stream.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)
+        if not rotates and int(self._stream.get(cv2.CAP_PROP_ORIENTATION_META)) % 360 != 0:
+            self._stream.release()
+            raise OSError(f"{self._path}: OpenCV cannot rotate this video's frames by its rotation metadata.")
 
         self._n_frames = int(self._stream.get(cv2.CAP_PROP_FRAME_COUNT))
         self._width = int(self._stream.get(cv2.CAP_PROP_FRAME_WIDTH))
