@@ -18,8 +18,8 @@ import pandas as pd
 import pytest
 
 from dlccore.io.labeled_data import LabeledData, LabeledDataFile, read_labeled_data
-from dlccore.io.labeled_data.checks import file as file_checks
-from dlccore.io.labeled_data.checks import model as model_checks
+from dlccore.io.labeled_data._checks import file as file_checks
+from dlccore.io.labeled_data._checks import model as model_checks
 from dlccore.project.api import findings_in_scope, inspect_project
 from dlccore.project.content import read_project_labeled_data
 from dlccore.project.content.labeled_data import file, model
