@@ -11,9 +11,10 @@
 
 """Low-level, typed filesystem probing.
 
-``probe_path()`` is the single primitive that inspects one path on disk and
-classifies it. It records raw filesystem facts only - it never decides
-schema validity, finding codes, or remediation.
+``probe_path()`` inspects one path on disk and classifies it;
+``file_identity()`` tells whether two paths name the same file. Both record
+raw filesystem facts only; they never decide schema validity, finding codes,
+or remediation.
 """
 
 from __future__ import annotations
