@@ -26,6 +26,15 @@ from dlccore.project.schemas.base.probes import FilesystemEntryKind, PathProbe, 
 from dlccore.project.schemas.base.symlinks import SymlinkObservation, SymlinkTargetKind
 
 
+def _same_file(path: Path, other: Path) -> bool:
+    """Compare by file identity: Windows ``readlink`` spells absolute targets differently."""
+
+    try:
+        return os.path.samefile(path, other)
+    except OSError:
+        return False
+
+
 def test_probe_missing_path(tmp_path: Path) -> None:
     probe = probe_path(tmp_path / "missing.mp4")
 
@@ -78,8 +87,9 @@ def test_probe_absolute_file_symlink(
     assert probe.status == PathProbeStatus.OBSERVED
     assert probe.entry_kind == FilesystemEntryKind.SYMLINK
     assert probe.symlink is not None
-    assert probe.symlink.raw_target == target
-    assert probe.symlink.absolute_target == target.absolute()
+    assert probe.symlink.raw_target == link.readlink()
+    assert _same_file(probe.symlink.raw_target, target)
+    assert _same_file(probe.symlink.absolute_target, target)
     assert probe.symlink.target_kind == SymlinkTargetKind.FILE
 
 
@@ -134,7 +144,9 @@ def test_probe_broken_symlink(
     assert probe.status == PathProbeStatus.OBSERVED
     assert probe.entry_kind == FilesystemEntryKind.SYMLINK
     assert probe.symlink is not None
-    assert probe.symlink.absolute_target == target.absolute()
+    assert probe.symlink.raw_target == link.readlink()
+    assert probe.symlink.absolute_target.name == target.name
+    assert _same_file(probe.symlink.absolute_target.parent, tmp_path)
     assert probe.symlink.target_kind == SymlinkTargetKind.MISSING
 
 
@@ -156,7 +168,7 @@ def test_probe_symlink_to_unsupported_target_type(
     def fake_stat(self: Path, *args: object, **kwargs: object) -> os.stat_result:
         result = real_stat(self, *args, **kwargs)
 
-        if self == target.absolute():
+        if _same_file(self, target):
             fake_mode = (result.st_mode & ~stat.S_IFMT(result.st_mode)) | stat.S_IFCHR
             return os.stat_result((fake_mode, *result[1:]))
 
@@ -238,7 +250,7 @@ def test_probe_symlink_target_access_failure(
     real_stat = Path.stat
 
     def fake_stat(self: Path, *args: object, **kwargs: object) -> os.stat_result:
-        if self == target.absolute():
+        if _same_file(self, target):
             raise PermissionError("Access is denied")
 
         return real_stat(self, *args, **kwargs)
