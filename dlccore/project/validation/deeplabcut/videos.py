@@ -19,7 +19,7 @@ from pathlib import Path
 from pydantic import JsonValue
 
 from dlccore.project.discovery.observer import ExpectedEntryKind, status_for_expected_entry
-from dlccore.project.discovery.probe import probe_path
+from dlccore.project.discovery.probe import FileIdentity, file_identity, probe_path
 from dlccore.project.schemas.base.core import instance_from_path
 from dlccore.project.schemas.base.finding_codes import (
     ConfiguredVideoFindingCode,
@@ -61,16 +61,16 @@ class _ObservedVideos:
 
     Attributes:
         present: Present videos, in layout order.
-        by_identity: Present videos by the file they resolve to.
+        by_identity: Present videos by the file they name.
         by_name: Present videos directly under ``videos/``, by file name.
-        physical_paths: The lexical path of every source-video node, of any status.
-        collision_findings: One finding per video resolving to the same file as another.
+        entry_identities: The identity of every source-video entry itself, links not followed, of any status.
+        collision_findings: One finding per video naming the same file as another.
     """
 
     present: tuple[ObservedNode, ...]
-    by_identity: dict[Path, tuple[ObservedNode, ...]]
+    by_identity: dict[FileIdentity, tuple[ObservedNode, ...]]
     by_name: dict[str, ObservedNode]
-    physical_paths: frozenset[Path]
+    entry_identities: frozenset[FileIdentity]
     collision_findings: tuple[Finding, ...]
 
 
@@ -187,7 +187,7 @@ def check_configured_video_paths(
 
         if (
             code == ConfiguredVideoFindingCode.CONFIGURED_VIDEO_PATH_SYMLINK_TARGET_MISSING
-            and checked_path in observed.physical_paths
+            and _identity(checked_path, follow_symlinks=False) in observed.entry_identities
         ):
             continue
 
@@ -284,26 +284,27 @@ def _index_observed_videos(
     a wrong-type or unreadable video node - which now also appears as a
     physical resource - is not mistaken for a valid, present one.
 
-    Two videos may legitimately resolve to one file, so a collision is reported
+    Two videos may legitimately name one file, so a collision is reported
     rather than raised: once per colliding video, at that video, the findings of
     one collision sharing ``collision_group``, the first member's instance.
 
-    Collisions compare fully resolved files, so a chain of links still collides.
-    A resolved path is for comparison only and never reaches a finding.
+    Collisions compare ``file_identity``, so a chain of links still collides.
+    An identity, which may be a resolved path, is for comparison only and never
+    reaches a finding.
     """
 
     by_name: dict[str, ObservedNode] = {}
     collisions: dict[
-        Path,
+        FileIdentity,
         list[tuple[ObservedNode, Path, Path]],
     ] = {}
     findings: list[Finding] = []
     present: list[ObservedNode] = []
-    physical_paths: set[Path] = set()
+    entry_identities: set[FileIdentity] = set()
 
     for node in _iter_source_videos(snapshot.project):
         physical_path = (snapshot.project_root / node.project_relative_path).absolute()
-        physical_paths.add(physical_path)
+        entry_identities.add(_identity(physical_path, follow_symlinks=False))
 
         if node.status != NodeStatus.PRESENT:
             continue
@@ -346,17 +347,17 @@ def _index_observed_videos(
             identity: tuple(node for node, _path, _target in members) for identity, members in collisions.items()
         },
         by_name=by_name,
-        physical_paths=frozenset(physical_paths),
+        entry_identities=frozenset(entry_identities),
         collision_findings=tuple(findings),
     )
 
 
-def _identity(path: Path) -> Path:
-    """Return the file a path resolves to, for comparison only."""
+def _identity(path: Path, *, follow_symlinks: bool = True) -> FileIdentity:
+    """Return ``file_identity``, or the path itself when it cannot be stat'd."""
 
     try:
-        return path.resolve()
-    except OSError:
+        return file_identity(path, follow_symlinks=follow_symlinks)
+    except (OSError, ValueError):
         return path
 
 
