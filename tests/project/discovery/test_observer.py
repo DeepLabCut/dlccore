@@ -359,3 +359,18 @@ def test_directory_traversal_failure_is_independent_of_entry_probe(
     assert videos_node.probe.status == PathProbeStatus.OBSERVED
     assert videos_node.probe.entry_kind == FilesystemEntryKind.DIRECTORY
     assert videos_node.probe.error_type is None
+
+
+@pytest.mark.usefixtures("without_file_ids")
+def test_without_file_ids_a_subdirectory_is_not_a_symlink_loop(tmp_path: Path) -> None:
+    (tmp_path / "config.yaml").touch()
+    (tmp_path / "videos").mkdir()
+    (tmp_path / "labeled-data" / "session-01").mkdir(parents=True)
+
+    observed = discover_project(tmp_path)
+
+    by_path = {child.project_relative_path: child for child in observed.schema_children}
+
+    assert by_path[Path("videos")].status == NodeStatus.PRESENT
+    assert by_path[Path("labeled-data")].status == NodeStatus.PRESENT
+    assert by_path[Path("labeled-data")].traversal_error_type is None
