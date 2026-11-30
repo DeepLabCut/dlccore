@@ -2,7 +2,17 @@
 
 Shared core of the DeepLabCut stack.
 
-Not yet released. Install from source:
+Provides:
+
+- `dlccore.config`: DeepLabCut project configuration models, versioning and validation.
+
+## Install
+
+```sh
+pip install dlccore
+```
+
+From source:
 
 ```sh
 pip install -e .
