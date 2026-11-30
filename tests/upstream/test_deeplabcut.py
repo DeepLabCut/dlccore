@@ -20,7 +20,7 @@ import pytest
 if TYPE_CHECKING:
     import pandas as pd
 
-    from dlccore.io.labeled_data.wide.row_index import LabeledDataRowIndex
+    from dlccore.io.labeled_data._wide.row_index import LabeledDataRowIndex
 
 pytestmark = pytest.mark.destination("deeplabcut")
 
@@ -236,7 +236,7 @@ def test_split_frame_path_matches_guarantee_multiindex_rows(entries: list[str]) 
     pd = pytest.importorskip("pandas")
     conversioncode = pytest.importorskip("deeplabcut.utils.conversioncode")
 
-    from dlccore.io.labeled_data.wide.row_index import split_frame_path
+    from dlccore.io.labeled_data._wide.row_index import split_frame_path
 
     frame = pd.DataFrame({"x": range(len(entries))}, index=entries)
     conversioncode.guarantee_multiindex_rows(frame)
@@ -272,8 +272,8 @@ def _convertcsv2h5(project_root: Path, csv_source: Path) -> "pd.DataFrame":
 
 
 def _read_and_classify_csv(path: Path) -> tuple["pd.DataFrame", "LabeledDataRowIndex"]:
-    from dlccore.io.labeled_data.wide.csv import read_labeled_data_csv
-    from dlccore.io.labeled_data.wide.table import classify_labeled_data_read
+    from dlccore.io.labeled_data._wide.csv import read_labeled_data_csv
+    from dlccore.io.labeled_data._wide.table import classify_labeled_data_read
 
     read = read_labeled_data_csv(path)
     _header, row_index = classify_labeled_data_read(read)
