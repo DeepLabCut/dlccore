@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pydantic import JsonValue
 
 from dlccore.io.labeled_data import LabeledDataFile
-from dlccore.io.labeled_data.checks.file import frames_lost_to_csv
+from dlccore.io.labeled_data._checks.file import frames_lost_to_csv
 from dlccore.project.schemas.base.finding_codes import LabeledDataFindingCode
 from dlccore.project.schemas.base.findings import Finding
 from dlccore.project.schemas.locations import Location

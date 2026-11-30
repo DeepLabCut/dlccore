@@ -91,11 +91,18 @@ def _private_labeled_data_imports() -> dict[str, list[str]]:
     }
 
 
-def test_only_io_imports_the_private_labeled_data_modules() -> None:
+def test_only_io_and_content_import_the_private_labeled_data_modules() -> None:
+    # Content turns the checks into findings, so it is the one importer outside io
     found = _private_labeled_data_imports()
 
     assert found[f"{IO}.labeled_data.file"]  # control: the file class reads through _wide
-    assert {module: names for module, names in found.items() if names and not _within(module, IO)} == {}
+    assert found[f"{CONTENT}.labeled_data.file"]  # control: content reports the file checks
+    outside = {
+        module: names
+        for module, names in found.items()
+        if names and not (_within(module, IO) or _within(module, CONTENT))
+    }
+    assert outside == {}
 
 
 def _may_import_from_io(module: str, name: str) -> bool:

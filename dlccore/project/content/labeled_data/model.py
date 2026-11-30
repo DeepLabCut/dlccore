@@ -16,7 +16,7 @@ from __future__ import annotations
 from pydantic import JsonValue
 
 from dlccore.io.labeled_data import LabeledData, LabeledDataFile
-from dlccore.io.labeled_data.checks.model import (
+from dlccore.io.labeled_data._checks.model import (
     keypoints_with_empty_individual,
     likelihood_in_human_labels,
     missing_keypoints,

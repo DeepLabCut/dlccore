@@ -16,7 +16,7 @@ from __future__ import annotations
 from pydantic import JsonValue
 
 from dlccore.io.labeled_data import Keypoint, LabeledDataFile
-from dlccore.io.labeled_data.checks.file import (
+from dlccore.io.labeled_data._checks.file import (
     frame_absorbed_into_index_names,
     frames_of_other_depth,
     frames_with_unnamed_parts,
