@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 import ctypes
-import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -75,6 +74,26 @@ def test_mismatched_project_path_produces_note(
         "error_type": None,
         "error_message": None,
     }
+
+
+@pytest.mark.usefixtures("without_file_ids")
+def test_without_file_ids_another_directory_is_still_a_mismatch(
+    tmp_path: Path,
+    valid_config_data: dict,
+) -> None:
+    project = tmp_path / "project"
+    (project / "videos").mkdir(parents=True)
+    (project / "labeled-data").mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+
+    config_data = dict(valid_config_data)
+    config_data["project_path"] = str(elsewhere)
+    write_config(project / "config.yaml", config_data)
+
+    snapshot = inspect_project(project)
+
+    assert "CONFIG_PROJECT_PATH_MISMATCH" in {finding.code for finding in snapshot.findings}
 
 
 def test_inspecting_a_moved_project_leaves_its_config_untouched(
@@ -302,10 +321,10 @@ def test_an_existing_declared_path_that_cannot_be_compared_keeps_the_error(
     original.mkdir()
     copy = _project_with_declared_path(tmp_path / "copy", valid_config_data, str(original))
 
-    def uncomparable(*_paths: object) -> bool:
+    def uncomparable(*_args: object, **_kwargs: object) -> object:
         raise OSError("target vanished")
 
-    monkeypatch.setattr(os.path, "samefile", uncomparable)
+    monkeypatch.setattr(project_path_module, "file_identity", uncomparable)
 
     (finding,) = _project_path_findings(copy)
 
