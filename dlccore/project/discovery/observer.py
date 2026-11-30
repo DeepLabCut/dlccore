@@ -11,11 +11,10 @@
 
 from __future__ import annotations
 
-import os
 from enum import Enum
 from pathlib import Path
 
-from dlccore.project.discovery.probe import probe_path
+from dlccore.project.discovery.probe import FileIdentity, file_identity, probe_path
 from dlccore.project.schemas.base.filesystem import (
     DirectorySchema,
     FileSchema,
@@ -216,7 +215,7 @@ def discover_schema_node(
     project_relative_path: Path,
     project_root: Path,
     schema: NodeSchema,
-    ancestors: frozenset[tuple[int, int]] = frozenset(),
+    ancestors: frozenset[FileIdentity] = frozenset(),
 ) -> ObservedNode:
     """Observe a schema node, recursively when the schema is a directory."""
 
@@ -242,7 +241,7 @@ def discover_fixed_children(
     project_relative_directory: Path,
     project_root: Path,
     schema: DirectorySchema,
-    ancestors: frozenset[tuple[int, int]] = frozenset(),
+    ancestors: frozenset[FileIdentity] = frozenset(),
 ) -> tuple[ObservedNode, ...]:
     """Observe children with exact names declared by a directory schema.
 
@@ -289,7 +288,7 @@ def discover_repeated_children(
     project_relative_directory: Path,
     project_root: Path,
     schema: DirectorySchema,
-    ancestors: frozenset[tuple[int, int]] = frozenset(),
+    ancestors: frozenset[FileIdentity] = frozenset(),
 ) -> tuple[ObservedNode, ...]:
     """Observe dynamically named children declared by a schema.
 
@@ -409,7 +408,7 @@ def discover_directory_node(
     project_relative_path: Path,
     project_root: Path,
     schema: DirectorySchema,
-    ancestors: frozenset[tuple[int, int]] = frozenset(),
+    ancestors: frozenset[FileIdentity] = frozenset(),
 ) -> ObservedNode:
     """Observe a directory and classify its immediate contents.
 
@@ -431,7 +430,7 @@ def discover_directory_node(
         return observed
 
     try:
-        identity = _directory_identity(physical_path)
+        identity = file_identity(physical_path)
     except OSError as error:
         return _unreadable(observed, type(error).__name__, str(error))
 
@@ -496,14 +495,6 @@ def _unreadable(observed: ObservedNode, error_type: str, error_message: str) -> 
             "traversal_error_message": error_message,
         }
     )
-
-
-def _directory_identity(path: Path) -> tuple[int, int]:
-    """Return the device and inode of the directory a path names, links followed."""
-
-    stat = os.stat(path)
-
-    return stat.st_dev, stat.st_ino
 
 
 def discover_project(project_root: Path) -> ObservedNode:

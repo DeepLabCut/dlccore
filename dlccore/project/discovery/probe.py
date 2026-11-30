@@ -18,6 +18,7 @@ schema validity, finding codes, or remediation.
 
 from __future__ import annotations
 
+import os
 import stat
 from pathlib import Path
 
@@ -27,6 +28,8 @@ from dlccore.project.schemas.base.probes import (
     PathProbeStatus,
 )
 from dlccore.project.schemas.base.symlinks import SymlinkObservation, SymlinkTargetKind
+
+FileIdentity = tuple[int, int] | Path
 
 
 def probe_path(path: Path) -> PathProbe:
@@ -53,6 +56,26 @@ def probe_path(path: Path) -> PathProbe:
         return PathProbe(status=PathProbeStatus.OBSERVED, entry_kind=FilesystemEntryKind.DIRECTORY)
 
     return PathProbe(status=PathProbeStatus.OBSERVED, entry_kind=FilesystemEntryKind.OTHER)
+
+
+def file_identity(path: Path, *, follow_symlinks: bool = True) -> FileIdentity:
+    """Return what two paths are compared by to tell whether they name the same file.
+
+    The device and file ID, or the resolved path where the filesystem reports no file ID. With
+    ``follow_symlinks=False`` a symlink is identified itself, not its target. For comparison only: never output it.
+
+    Raises:
+        OSError: If the path cannot be stat'd.
+        ValueError: If the OS cannot take the path, such as one holding NUL.
+    """
+
+    status = os.stat(path, follow_symlinks=follow_symlinks)
+
+    # st_ino is unique only when non-zero (os.stat_result); a shared 0 would merge every file
+    if status.st_ino == 0:
+        return path.resolve() if follow_symlinks else path.parent.resolve() / path.name
+
+    return status.st_dev, status.st_ino
 
 
 def _probe_symlink(path: Path) -> PathProbe:
