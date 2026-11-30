@@ -135,7 +135,7 @@ def _hdf_reads_by_shared_io(monkeypatch: pytest.MonkeyPatch, read: object) -> li
 
 
 def test_the_shared_reader_is_recognised_as_shared(monkeypatch: pytest.MonkeyPatch) -> None:
-    from dlccore.io.labeled_data.wide.h5 import read_labeled_data_h5
+    from dlccore.io.labeled_data._wide.h5 import read_labeled_data_h5
 
     calls = _hdf_reads_by_shared_io(monkeypatch, lambda: read_labeled_data_h5(FIXTURES_DIR / "single_animal_human.h5"))
 
