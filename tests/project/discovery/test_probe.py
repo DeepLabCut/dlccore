@@ -28,11 +28,11 @@ from dlccore.project.schemas.base.symlinks import SymlinkObservation, SymlinkTar
 
 
 def _same_file(path: Path, other: Path) -> bool:
-    """Compare by file identity: Windows ``readlink`` spells absolute targets differently."""
+    """Whether two paths name the same file; ``False`` when either cannot be stat'd."""
 
     try:
-        return os.path.samefile(path, other)
-    except OSError:
+        return file_identity(path) == file_identity(other)
+    except (OSError, ValueError):
         return False
 
 
@@ -89,8 +89,8 @@ def test_probe_absolute_file_symlink(
     assert probe.entry_kind == FilesystemEntryKind.SYMLINK
     assert probe.symlink is not None
     assert probe.symlink.raw_target == link.readlink()
-    assert _same_file(probe.symlink.raw_target, target)
-    assert _same_file(probe.symlink.absolute_target, target)
+    assert file_identity(probe.symlink.raw_target) == file_identity(target)
+    assert file_identity(probe.symlink.absolute_target) == file_identity(target)
     assert probe.symlink.target_kind == SymlinkTargetKind.FILE
 
 
@@ -147,7 +147,7 @@ def test_probe_broken_symlink(
     assert probe.symlink is not None
     assert probe.symlink.raw_target == link.readlink()
     assert probe.symlink.absolute_target.name == target.name
-    assert _same_file(probe.symlink.absolute_target.parent, tmp_path)
+    assert file_identity(probe.symlink.absolute_target.parent) == file_identity(tmp_path)
     assert probe.symlink.target_kind == SymlinkTargetKind.MISSING
 
 
