@@ -14,6 +14,7 @@ import logging
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from dlccore.config import ProjectConfig, read_config_as_dict
 from dlccore.config.versioning import CURRENT_CONFIG_VERSION
@@ -343,3 +344,61 @@ class TestFieldsPendingSchemaMigration:
     )
     def test_bboxes_pcutoff_is_a_schema_field(self):
         assert "bboxes_pcutoff" in ProjectConfig.model_fields
+
+
+# -----------------------------------------------------------------------------
+# Changes owed to config schema v1
+#
+# Each test asserts the v1 state of a field.
+# Bumping CURRENT_CONFIG_VERSION with the migration turns
+# them into failures, as a reminder to drop the marker.
+# -----------------------------------------------------------------------------
+
+
+class TestChangesOwedToSchemaV1:
+    @pytest.mark.xfail(
+        strict=True,
+        raises=pytest.fail.Exception,
+        reason='bodyparts accepts the "MULTI!" sentinel until v1 makes it a list of strings',
+    )
+    def test_bodyparts_rejects_the_multi_sentinel(self):
+        with pytest.raises(ValidationError):
+            ProjectConfig(multianimalproject=True, bodyparts="MULTI!")
+
+    @pytest.mark.xfail(
+        strict=True,
+        raises=AssertionError,
+        reason="the default config defines individual_1, which the current pipeline requires",
+    )
+    def test_the_default_config_defines_no_individual(self):
+        assert ProjectConfig().individuals == []
+
+    @pytest.mark.xfail(
+        strict=True,
+        raises=AssertionError,
+        reason="every config written today carries these keys; v1 drops them from the schema and migrates them away",
+    )
+    @pytest.mark.parametrize("field_name", ["resnet", "croppedtraining"])
+    def test_a_legacy_field_is_migrated_out_of_the_schema(self, field_name):
+        # A removal without the migration rejects the v0 config: ValidationError, not the expected failure
+        config = ProjectConfig.model_validate({"config_version": 0, field_name: None})
+        assert field_name not in ProjectConfig.model_fields
+        assert field_name not in config.to_dict()
+
+
+class TestConfigsFromEarlierReleases:
+    @pytest.mark.xfail(
+        strict=True,
+        raises=ValidationError,
+        reason="cropimagesandlabels in DeepLabCut 2.2 wrote video_sets_original, which the schema does not declare",
+    )
+    def test_a_config_from_2_2_cropped_training_loads(self, tmp_path):
+        config_path = tmp_path / "config.yaml"
+        config_path.write_text(
+            f"project_path: {tmp_path}\n"
+            "croppedtraining: true\n"
+            "video_sets_original:\n"
+            "  /data/mouse.avi:\n"
+            "    crop: 0, 640, 0, 480\n"
+        )
+        ProjectConfig.from_yaml(config_path)
