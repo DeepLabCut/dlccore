@@ -15,9 +15,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from dlccore.io.labeled_data._wide.storage import read_wide_labeled_data
+from dlccore.io.labeled_data._wide.to_long import wide_df_to_long, wide_to_long
 from dlccore.io.labeled_data.long.model import LabeledData
-from dlccore.io.labeled_data.wide.storage import read_wide_labeled_data
-from dlccore.io.labeled_data.wide.to_long import wide_df_to_long, wide_to_long
 
 FIXTURES_DIR = Path(__file__).parents[2] / "fixtures" / "labeled_data"
 FIXTURES = sorted(path.name for path in FIXTURES_DIR.glob("*") if path.suffix in {".h5", ".csv"})

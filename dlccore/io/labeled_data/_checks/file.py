@@ -21,18 +21,18 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from dlccore.io.labeled_data.long.model import FRAME_COLUMNS
-from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS
-from dlccore.io.labeled_data.wide.header import KeypointColumns, LabeledDataHeader, LabeledDataHeaderShape
-from dlccore.io.labeled_data.wide.row_index import (
+from dlccore.io.labeled_data._wide.header import KeypointColumns, LabeledDataHeader, LabeledDataHeaderShape
+from dlccore.io.labeled_data._wide.row_index import (
     LabeledDataRowIndex,
     RowIndexShape,
     frame_part_as_text,
     split_frame_path,
 )
+from dlccore.io.labeled_data.long.model import FRAME_COLUMNS
+from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS
 
 if TYPE_CHECKING:
-    from dlccore.io.labeled_data.wide.h5 import H5KeySelection
+    from dlccore.io.labeled_data._wide.h5 import H5KeySelection
 
 _COORDINATES = frozenset({*POSITION_COORDS, LIKELIHOOD_COORD})
 
@@ -47,7 +47,7 @@ def unread_h5_keys(selection: H5KeySelection | None) -> tuple[str, ...]:
         The unread keys, in the file's order. Empty unless the file holds several keys.
     """
 
-    from dlccore.io.labeled_data.wide.h5 import H5KeySelectionOutcome
+    from dlccore.io.labeled_data._wide.h5 import H5KeySelectionOutcome
 
     if selection is None or selection.outcome is not H5KeySelectionOutcome.MULTI_KEY:
         return ()
@@ -64,7 +64,7 @@ def legacy_h5_key(selection: H5KeySelection | None) -> str | None:
         The key, or ``None`` if the file is not H5, holds another key, or holds several keys.
     """
 
-    from dlccore.io.labeled_data.wide.h5 import H5KeySelectionOutcome
+    from dlccore.io.labeled_data._wide.h5 import H5KeySelectionOutcome
 
     return _single_key(selection, H5KeySelectionOutcome.SINGLE_LEGACY)
 
@@ -79,7 +79,7 @@ def unknown_h5_key(selection: H5KeySelection | None) -> str | None:
         The key, or ``None`` if the file is not H5, holds a known key, or holds several keys.
     """
 
-    from dlccore.io.labeled_data.wide.h5 import H5KeySelectionOutcome
+    from dlccore.io.labeled_data._wide.h5 import H5KeySelectionOutcome
 
     return _single_key(selection, H5KeySelectionOutcome.SINGLE_UNKNOWN)
 

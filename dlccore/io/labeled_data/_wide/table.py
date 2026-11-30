@@ -23,11 +23,11 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from dlccore.io.labeled_data.wide.header import LabeledDataHeader, classify_labeled_data_header
-from dlccore.io.labeled_data.wide.row_index import LabeledDataRowIndex, classify_labeled_data_row_index
+from dlccore.io.labeled_data._wide.header import LabeledDataHeader, classify_labeled_data_header
+from dlccore.io.labeled_data._wide.row_index import LabeledDataRowIndex, classify_labeled_data_row_index
 
 if TYPE_CHECKING:
-    from dlccore.io.labeled_data.wide.h5 import H5KeySelection
+    from dlccore.io.labeled_data._wide.h5 import H5KeySelection
     from dlccore.io.stamp import WriterStamp
 
 

@@ -24,8 +24,8 @@ from pathlib import Path
 import pandas as pd
 
 from dlccore.io.errors import UnreadableFileError
-from dlccore.io.labeled_data.wide.header import HEADER_DEPTHS, LabeledDataHeaderShape, header_shape
-from dlccore.io.labeled_data.wide.table import LabeledDataRead
+from dlccore.io.labeled_data._wide.header import HEADER_DEPTHS, LabeledDataHeaderShape, header_shape
+from dlccore.io.labeled_data._wide.table import LabeledDataRead
 
 
 def _header_rows_and_index_columns(rows: list[list[str]]) -> tuple[int, int]:
@@ -96,7 +96,7 @@ def write_labeled_data_csv(df: pd.DataFrame, path: Path) -> None:
     """Write a wide table as DeepLabCut's human-readable CSV; the H5 stays authoritative.
 
     Values are written as pandas formats them, so a float can differ in its last digits after a round trip, and
-    the frames ``checks.file.frames_lost_to_csv`` returns are written but read back as something else.
+    the frames ``_checks.file.frames_lost_to_csv`` returns are written but read back as something else.
     """
 
     df.to_csv(path)

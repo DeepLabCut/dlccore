@@ -17,11 +17,11 @@ import pytest
 
 from dlccore.io.errors import UnreadableFileError
 from dlccore.io.labeled_data import LabeledData
-from dlccore.io.labeled_data.wide.csv import read_labeled_data_csv
-from dlccore.io.labeled_data.wide.h5 import read_labeled_data_h5
-from dlccore.io.labeled_data.wide.storage import WideLabeledDataStorage, read_wide_labeled_data
-from dlccore.io.labeled_data.wide.table import LabeledDataRead, classify_labeled_data_read
-from dlccore.io.labeled_data.wide.to_long import wide_to_long
+from dlccore.io.labeled_data._wide.csv import read_labeled_data_csv
+from dlccore.io.labeled_data._wide.h5 import read_labeled_data_h5
+from dlccore.io.labeled_data._wide.storage import WideLabeledDataStorage, read_wide_labeled_data
+from dlccore.io.labeled_data._wide.table import LabeledDataRead, classify_labeled_data_read
+from dlccore.io.labeled_data._wide.to_long import wide_to_long
 
 FIXTURES_DIR = Path(__file__).parents[2] / "fixtures" / "labeled_data"
 FIXTURES = sorted(path.name for path in FIXTURES_DIR.glob("*") if path.suffix in {".h5", ".csv"})

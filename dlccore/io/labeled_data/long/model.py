@@ -82,7 +82,7 @@ class LabeledData:
             ValueError: If ``df`` cannot be converted; see ``wide.to_long.wide_to_long`` for the cases.
         """
 
-        from dlccore.io.labeled_data.wide.to_long import wide_df_to_long
+        from dlccore.io.labeled_data._wide.to_long import wide_df_to_long
 
         return wide_df_to_long(df)
 
@@ -100,7 +100,7 @@ class LabeledData:
         return long_to_arrays(self)
 
     def to_wide_df(self) -> pd.DataFrame:
-        from dlccore.io.labeled_data.wide.from_long import long_to_wide
+        from dlccore.io.labeled_data._wide.from_long import long_to_wide
 
         return long_to_wide(self)
 

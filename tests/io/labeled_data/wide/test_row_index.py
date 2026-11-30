@@ -15,14 +15,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from dlccore.io.labeled_data.wide.h5 import read_labeled_data_h5
-from dlccore.io.labeled_data.wide.row_index import (
+from dlccore.io.labeled_data._wide.h5 import read_labeled_data_h5
+from dlccore.io.labeled_data._wide.row_index import (
     RowIndexShape,
     classify_labeled_data_row_index,
     frame_part_as_text,
     split_frame_path,
 )
-from dlccore.io.labeled_data.wide.table import classify_labeled_data_read
+from dlccore.io.labeled_data._wide.table import classify_labeled_data_read
 
 FIXTURES_DIR = Path(__file__).parents[2] / "fixtures" / "labeled_data"
 FIXTURES = sorted(path.name for path in FIXTURES_DIR.glob("*.h5"))

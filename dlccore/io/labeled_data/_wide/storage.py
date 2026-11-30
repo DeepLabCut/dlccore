@@ -26,10 +26,10 @@ import pandas as pd
 
 from dlccore.io.errors import FileChangedError
 from dlccore.io.file_stat import FileStat
+from dlccore.io.labeled_data._wide.header import LabeledDataHeader, LabeledDataHeaderShape
+from dlccore.io.labeled_data._wide.row_index import LabeledDataRowIndex, RowIndexShape, frame_part_as_text
+from dlccore.io.labeled_data._wide.table import LabeledDataRead, classify_labeled_data_read
 from dlccore.io.labeled_data.model import FramePath, Keypoint
-from dlccore.io.labeled_data.wide.header import LabeledDataHeader, LabeledDataHeaderShape
-from dlccore.io.labeled_data.wide.row_index import LabeledDataRowIndex, RowIndexShape, frame_part_as_text
-from dlccore.io.labeled_data.wide.table import LabeledDataRead, classify_labeled_data_read
 from dlccore.io.stamp import WriterStamp
 from dlccore.io.suffixes import (
     CSV_SUFFIX,
@@ -39,8 +39,8 @@ from dlccore.io.suffixes import (
 )
 
 if TYPE_CHECKING:
+    from dlccore.io.labeled_data._wide.h5 import H5KeySelection
     from dlccore.io.labeled_data.long.model import LabeledData
-    from dlccore.io.labeled_data.wide.h5 import H5KeySelection
 
 
 @dataclass(frozen=True, eq=False)
@@ -97,13 +97,13 @@ def wide_suffix(path: Path) -> str | None:
 
 
 def _read_h5(path: Path) -> LabeledDataRead:
-    from dlccore.io.labeled_data.wide.h5 import read_labeled_data_h5
+    from dlccore.io.labeled_data._wide.h5 import read_labeled_data_h5
 
     return read_labeled_data_h5(path)
 
 
 def _read_csv(path: Path) -> LabeledDataRead:
-    from dlccore.io.labeled_data.wide.csv import read_labeled_data_csv
+    from dlccore.io.labeled_data._wide.csv import read_labeled_data_csv
 
     return read_labeled_data_csv(path)
 
@@ -175,10 +175,10 @@ def write_wide_labeled_data(labels: LabeledData, path: Path, *, replaces: FileSt
         UserWarning: Once both files are in place, for each frame the CSV twin reads back without.
     """
 
-    from dlccore.io.labeled_data.checks.file import frames_lost_to_csv, unread_h5_keys
-    from dlccore.io.labeled_data.checks.model import keypoints_with_empty_individual, likelihood_in_human_labels
-    from dlccore.io.labeled_data.wide.csv import write_labeled_data_csv
-    from dlccore.io.labeled_data.wide.h5 import select_h5_key, write_labeled_data_h5
+    from dlccore.io.labeled_data._checks.file import frames_lost_to_csv, unread_h5_keys
+    from dlccore.io.labeled_data._checks.model import keypoints_with_empty_individual, likelihood_in_human_labels
+    from dlccore.io.labeled_data._wide.csv import write_labeled_data_csv
+    from dlccore.io.labeled_data._wide.h5 import select_h5_key, write_labeled_data_h5
 
     if suffix_in(path, frozenset({H5_SUFFIX})) is None:
         raise ValueError(f"{path}: the labeled-data writer writes an .h5 file and its .csv twin; got {path.suffix!r}.")

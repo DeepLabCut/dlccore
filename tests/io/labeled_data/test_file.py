@@ -17,7 +17,7 @@ import pytest
 import dlccore.io.labeled_data as labeled_data
 from dlccore.io.errors import UnreadableFileError
 from dlccore.io.labeled_data import LabeledData, LabeledDataFile, read_labeled_data, write_labeled_data
-from dlccore.io.labeled_data.wide.storage import WideLabeledDataStorage, read_wide_labeled_data
+from dlccore.io.labeled_data._wide.storage import WideLabeledDataStorage, read_wide_labeled_data
 
 FIXTURES_DIR = Path(__file__).parents[1] / "fixtures" / "labeled_data"
 FIXTURES = sorted(path.name for path in FIXTURES_DIR.glob("*") if path.suffix in {".h5", ".csv"})

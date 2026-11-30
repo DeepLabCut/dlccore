@@ -24,7 +24,7 @@ from pathlib import Path
 import pandas as pd
 
 from dlccore.io.errors import UnreadableFileError
-from dlccore.io.labeled_data.wide.table import LabeledDataRead
+from dlccore.io.labeled_data._wide.table import LabeledDataRead
 from dlccore.io.stamp import WRITER_KEY, WRITER_VERSION_KEY, WriterStamp
 
 # Observed from a payload pandas cannot rebuild: TypeError (unknown storer), NoSuchNodeError

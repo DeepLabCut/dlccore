@@ -16,7 +16,7 @@ import pytest
 import tables
 
 from dlccore.io.errors import UnreadableFileError
-from dlccore.io.labeled_data.wide.h5 import (
+from dlccore.io.labeled_data._wide.h5 import (
     H5_KEY_REGISTRY,
     H5KeySelection,
     H5KeySelectionOutcome,

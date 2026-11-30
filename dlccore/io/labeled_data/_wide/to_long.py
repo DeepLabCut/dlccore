@@ -22,7 +22,7 @@ from typing import cast
 import numpy as np
 import pandas as pd
 
-from dlccore.io.labeled_data.checks.file import (
+from dlccore.io.labeled_data._checks.file import (
     frames_of_other_depth,
     frames_with_unnamed_parts,
     has_no_frames,
@@ -32,15 +32,15 @@ from dlccore.io.labeled_data.checks.file import (
     non_numeric_columns,
     row_index_is_unrecognised,
 )
+from dlccore.io.labeled_data._wide.header import LabeledDataHeader, LabeledDataHeaderShape
+from dlccore.io.labeled_data._wide.row_index import LabeledDataRowIndex, frame_part_as_text
+from dlccore.io.labeled_data._wide.table import classify_wide_df
 from dlccore.io.labeled_data.long.model import (
     FRAME_COLUMNS,
     LabeledData,
     identity_values,
 )
 from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS
-from dlccore.io.labeled_data.wide.header import LabeledDataHeader, LabeledDataHeaderShape
-from dlccore.io.labeled_data.wide.row_index import LabeledDataRowIndex, frame_part_as_text
-from dlccore.io.labeled_data.wide.table import classify_wide_df
 
 
 def wide_to_long(

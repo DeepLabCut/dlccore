@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import pandas as pd
 
+from dlccore.io.labeled_data._wide.header import MULTI_ANIMAL_LEVELS, SINGLE_ANIMAL_LEVELS
 from dlccore.io.labeled_data.long.model import FRAME_COLUMNS, LabeledData, identity_columns
 from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS
-from dlccore.io.labeled_data.wide.header import MULTI_ANIMAL_LEVELS, SINGLE_ANIMAL_LEVELS
 
 
 def long_to_wide(labels: LabeledData) -> pd.DataFrame:

@@ -14,14 +14,14 @@ from pathlib import Path
 
 import pytest
 
-from dlccore.io.labeled_data.model import BodypartScope
-from dlccore.io.labeled_data.wide.h5 import read_labeled_data_h5
-from dlccore.io.labeled_data.wide.header import (
+from dlccore.io.labeled_data._wide.h5 import read_labeled_data_h5
+from dlccore.io.labeled_data._wide.header import (
     LabeledDataHeader,
     LabeledDataHeaderShape,
     classify_labeled_data_header,
 )
-from dlccore.io.labeled_data.wide.table import classify_labeled_data_read
+from dlccore.io.labeled_data._wide.table import classify_labeled_data_read
+from dlccore.io.labeled_data.model import BodypartScope
 
 FIXTURES_DIR = Path(__file__).parents[2] / "fixtures" / "labeled_data"
 FIXTURES = sorted(path.name for path in FIXTURES_DIR.glob("*.h5"))

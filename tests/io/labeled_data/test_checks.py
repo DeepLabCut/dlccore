@@ -16,7 +16,7 @@ import pandas as pd
 import pytest
 
 from dlccore.io.labeled_data import Keypoint, LabeledData, read_labeled_data
-from dlccore.io.labeled_data.checks.file import (
+from dlccore.io.labeled_data._checks.file import (
     frame_absorbed_into_index_names,
     frames_of_other_depth,
     frames_with_unnamed_parts,
@@ -28,14 +28,14 @@ from dlccore.io.labeled_data.checks.file import (
     row_index_is_unrecognised,
     unread_h5_keys,
 )
-from dlccore.io.labeled_data.checks.model import (
+from dlccore.io.labeled_data._checks.model import (
     keypoints_with_empty_individual,
     likelihood_in_human_labels,
     missing_keypoints,
 )
-from dlccore.io.labeled_data.wide.h5 import H5KeySelectionOutcome, select_h5_key
-from dlccore.io.labeled_data.wide.header import LabeledDataHeader, classify_labeled_data_header
-from dlccore.io.labeled_data.wide.row_index import LabeledDataRowIndex, classify_labeled_data_row_index
+from dlccore.io.labeled_data._wide.h5 import H5KeySelectionOutcome, select_h5_key
+from dlccore.io.labeled_data._wide.header import LabeledDataHeader, classify_labeled_data_header
+from dlccore.io.labeled_data._wide.row_index import LabeledDataRowIndex, classify_labeled_data_row_index
 
 FIXTURES_DIR = Path(__file__).parents[1] / "fixtures" / "labeled_data"
 SINGLE_ANIMAL_LEVELS = ["scorer", "bodyparts", "coords"]
@@ -253,8 +253,8 @@ def test_index_names_that_spell_no_three_part_frame_are_not_found(names: tuple[o
 
 
 def test_checks_are_split_into_file_and_model_facts() -> None:
-    importlib.import_module("dlccore.io.labeled_data.checks.file")
-    importlib.import_module("dlccore.io.labeled_data.checks.model")
+    importlib.import_module("dlccore.io.labeled_data._checks.file")
+    importlib.import_module("dlccore.io.labeled_data._checks.model")
 
 
 def test_a_keypoint_whose_individual_is_named_empty_is_found() -> None:

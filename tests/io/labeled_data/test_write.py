@@ -24,8 +24,8 @@ import tables
 
 from dlccore.io import FileChangedError, FileStat
 from dlccore.io.labeled_data import LabeledData, read_labeled_data, write_labeled_data
-from dlccore.io.labeled_data.checks.file import frames_lost_to_csv
-from dlccore.io.labeled_data.wide.storage import csv_twin
+from dlccore.io.labeled_data._checks.file import frames_lost_to_csv
+from dlccore.io.labeled_data._wide.storage import csv_twin
 from dlccore.io.stamp import WRITER_KEY, WRITER_VERSION_KEY, WriterStamp
 
 FIXTURES_DIR = Path(__file__).parents[1] / "fixtures" / "labeled_data"
@@ -374,7 +374,7 @@ def test_files_beside_the_target_survive_a_write(tmp_path: Path) -> None:
 
 
 def test_reading_records_the_stat_taken_before_the_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from dlccore.io.labeled_data.wide import storage
+    from dlccore.io.labeled_data._wide import storage
 
     path = tmp_path / "CollectedData_Sc.h5"
     path.write_bytes((FIXTURES_DIR / "single_animal_human.h5").read_bytes())

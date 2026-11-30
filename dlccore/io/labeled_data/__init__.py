@@ -9,7 +9,15 @@
 # Licensed under GNU Lesser General Public License v3.0
 #
 
-"""Labeled-data files: ``model`` holds what is true in any format, and each table format is a subpackage.
+"""Labeled-data files. The public API is ``__all__``.
+
+``__all__`` holds:
+- File, model and views
+- Arrays view
+- Identity types
+- Reader and writer
+``model`` holds concepts common to all formats.
+``_wide``, DeepLabCut's stored table, and ``_checks`` are internal to dlccore; validation reports condition as findings.
 
 Imports no format eagerly, so no format's dependencies load until a file is read or written, or that format is
 imported.

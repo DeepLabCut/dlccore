@@ -71,6 +71,23 @@ def test_io_imports_nothing_from_dlccore_outside_io() -> None:
     assert {module: names for module, names in offending.items() if names} == {}
 
 
+PRIVATE_LABELED_DATA = (f"{IO}.labeled_data._wide", f"{IO}.labeled_data._checks")
+
+
+def _private_labeled_data_imports() -> dict[str, list[str]]:
+    return {
+        module: sorted(name for name in imports if any(_within(name, private) for private in PRIVATE_LABELED_DATA))
+        for module, imports in _package_modules()
+    }
+
+
+def test_only_io_imports_the_private_labeled_data_modules() -> None:
+    found = _private_labeled_data_imports()
+
+    assert found[f"{IO}.labeled_data.file"]  # control: the file class reads through _wide
+    assert {module: names for module, names in found.items() if names and not _within(module, IO)} == {}
+
+
 def test_the_scan_reaches_io() -> None:
     # Control: io's own __init__ imports its errors module, so an empty scan cannot pass the test above.
     assert f"{IO}.errors" in dict(_package_modules())[IO]
@@ -99,7 +116,7 @@ def test_a_relative_import_in_a_package_init_resolves_inside_it() -> None:
     assert f"{IO}.fingerprints" in found
 
 
-_FRESH_IMPORTS = (IO, f"{IO}.labeled_data.wide", f"{IO}.labeled_data.wide.h5", f"{IO}.labeled_data")
+_FRESH_IMPORTS = (IO, f"{IO}.labeled_data._wide", f"{IO}.labeled_data._wide.h5", f"{IO}.labeled_data")
 _UNLOAD_AND_IMPORT_EACH = f"""
 import importlib, sys
 for module in {_FRESH_IMPORTS!r}:
@@ -130,17 +147,17 @@ def test_importing_io_loads_its_fingerprints() -> None:
 
 def test_each_fresh_import_starts_without_the_previous_ones() -> None:
     # Control: the h5 module is imported just before its grandparent package, which does not import it.
-    assert f"{IO}.labeled_data.wide.h5" in _loaded_by_importing()[f"{IO}.labeled_data.wide.h5"]
-    assert f"{IO}.labeled_data.wide.h5" not in _loaded_by_importing()[f"{IO}.labeled_data"]
+    assert f"{IO}.labeled_data._wide.h5" in _loaded_by_importing()[f"{IO}.labeled_data._wide.h5"]
+    assert f"{IO}.labeled_data._wide.h5" not in _loaded_by_importing()[f"{IO}.labeled_data"]
 
 
 def test_importing_io_does_not_load_the_video_module() -> None:
     assert f"{IO}.video" not in _loaded_by_importing()[IO]
 
 
-@pytest.mark.parametrize("package", [f"{IO}.labeled_data", f"{IO}.labeled_data.wide"])
+@pytest.mark.parametrize("package", [f"{IO}.labeled_data", f"{IO}.labeled_data._wide"])
 def test_importing_a_labeled_data_package_does_not_load_the_h5_module(package: str) -> None:
-    assert f"{IO}.labeled_data.wide.h5" not in _loaded_by_importing()[package]
+    assert f"{IO}.labeled_data._wide.h5" not in _loaded_by_importing()[package]
 
 
 _FILE_MODULE = PACKAGE_ROOT / "io" / "labeled_data" / "file.py"

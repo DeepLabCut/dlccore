@@ -23,11 +23,11 @@ from dlccore.io.labeled_data.model import FramePath, Keypoint
 if TYPE_CHECKING:
     import pandas as pd
 
+    from dlccore.io.labeled_data._wide.h5 import H5KeySelection
+    from dlccore.io.labeled_data._wide.header import LabeledDataHeader
+    from dlccore.io.labeled_data._wide.row_index import LabeledDataRowIndex
+    from dlccore.io.labeled_data._wide.storage import WideLabeledDataStorage
     from dlccore.io.labeled_data.long.model import LabeledData
-    from dlccore.io.labeled_data.wide.h5 import H5KeySelection
-    from dlccore.io.labeled_data.wide.header import LabeledDataHeader
-    from dlccore.io.labeled_data.wide.row_index import LabeledDataRowIndex
-    from dlccore.io.labeled_data.wide.storage import WideLabeledDataStorage
     from dlccore.io.stamp import WriterStamp
 
 
@@ -98,7 +98,7 @@ class LabeledDataFile:
             ValueError: Naming the file and why it has no model, e.g. a frame of other than three parts.
         """
 
-        from dlccore.io.labeled_data.wide.to_long import wide_to_long
+        from dlccore.io.labeled_data._wide.to_long import wide_to_long
 
         try:
             return wide_to_long(self._stored.dataframe, self._stored.header, self._stored.row_index)
@@ -126,7 +126,7 @@ def read_labeled_data(path: str | Path) -> LabeledDataFile:
         ValueError: If no reader handles the suffix.
     """
 
-    from dlccore.io.labeled_data.wide.storage import read_wide_labeled_data
+    from dlccore.io.labeled_data._wide.storage import read_wide_labeled_data
 
     path = Path(path)
     try:
@@ -172,6 +172,6 @@ def write_labeled_data(labels: LabeledData, path: str | Path, *, replaces: FileS
             without values, which pandas and DeepLabCut read as the row index's names. The H5 keeps it.
     """
 
-    from dlccore.io.labeled_data.wide.storage import write_wide_labeled_data
+    from dlccore.io.labeled_data._wide.storage import write_wide_labeled_data
 
     return write_wide_labeled_data(labels, Path(path), replaces=replaces)
