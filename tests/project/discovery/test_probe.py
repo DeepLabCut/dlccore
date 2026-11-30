@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import stat
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -20,7 +21,7 @@ import pytest
 from pydantic import ValidationError
 
 from dlccore.project.discovery.observer import ExpectedEntryKind, status_for_expected_entry
-from dlccore.project.discovery.probe import probe_path
+from dlccore.project.discovery.probe import file_identity, probe_path
 from dlccore.project.schemas.base.observations import NodeStatus
 from dlccore.project.schemas.base.probes import FilesystemEntryKind, PathProbe, PathProbeStatus
 from dlccore.project.schemas.base.symlinks import SymlinkObservation, SymlinkTargetKind
@@ -301,3 +302,58 @@ def test_inaccessible_symlink_target_still_reads_as_unreadable() -> None:
     )
 
     assert status_for_expected_entry(probe, expected_kind=ExpectedEntryKind.FILE) == NodeStatus.UNREADABLE
+
+
+def test_file_identity_tells_files_apart(tmp_path: Path) -> None:
+    (tmp_path / "a.mp4").touch()
+    (tmp_path / "b.mp4").touch()
+
+    assert file_identity(tmp_path / "a.mp4") == file_identity(tmp_path / "a.mp4")
+    assert file_identity(tmp_path / "a.mp4") != file_identity(tmp_path / "b.mp4")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the extended-length prefix is Windows syntax")
+def test_file_identity_matches_extended_length_and_plain_spellings(tmp_path: Path) -> None:
+    path = (tmp_path / "a.mp4").resolve()
+    path.touch()
+
+    assert file_identity(Path("\\\\?\\" + str(path))) == file_identity(path)
+
+
+def test_file_identity_matches_hard_links(tmp_path: Path) -> None:
+    (tmp_path / "a.mp4").touch()
+    os.link(tmp_path / "a.mp4", tmp_path / "b.mp4")
+
+    assert file_identity(tmp_path / "a.mp4") == file_identity(tmp_path / "b.mp4")
+
+
+def test_file_identity_follows_a_symlink_unless_asked_not_to(
+    tmp_path: Path,
+    create_symlink_or_skip: Callable[..., None],
+) -> None:
+    target = tmp_path / "a.mp4"
+    target.touch()
+    link = tmp_path / "linked.mp4"
+    create_symlink_or_skip(link, target)
+
+    assert file_identity(link) == file_identity(target)
+    assert file_identity(link, follow_symlinks=False) != file_identity(target, follow_symlinks=False)
+
+
+@pytest.mark.usefixtures("without_file_ids")
+def test_file_identity_without_file_ids_falls_back_to_the_resolved_path(tmp_path: Path) -> None:
+    (tmp_path / "a.mp4").touch()
+    (tmp_path / "b.mp4").touch()
+
+    assert file_identity(tmp_path / "a.mp4") == (tmp_path / "a.mp4").resolve()
+    assert file_identity(tmp_path / "a.mp4") != file_identity(tmp_path / "b.mp4")
+
+
+def test_file_identity_of_a_missing_path_raises(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        file_identity(tmp_path / "missing.mp4")
+
+
+def test_file_identity_of_a_path_the_os_cannot_take_raises(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="null"):
+        file_identity(tmp_path / "a\x00b")
