@@ -23,7 +23,7 @@ from dlccore.project.discovery.observer import (
     classify_unclaimed_entry,
     status_for_expected_entry,
 )
-from dlccore.project.discovery.probe import probe_path
+from dlccore.project.discovery.probe import file_identity, probe_path
 from dlccore.project.schemas.base.observations import NodeStatus
 from dlccore.project.schemas.base.probes import (
     FilesystemEntryKind,
@@ -304,7 +304,7 @@ def test_inspection_preserves_valid_video_symlink(
     assert resource is not None
     assert resource.kind == FileResourceKind.SOURCE_VIDEO
     assert resource.symlink is not None
-    assert resource.symlink.absolute_target == target.absolute()
+    assert file_identity(resource.symlink.absolute_target) == file_identity(target)
     assert resource.symlink.target_kind == SymlinkTargetKind.FILE
 
 
@@ -327,7 +327,9 @@ def test_inspection_preserves_broken_video_symlink(
     assert resource is not None
     assert resource.kind == FileResourceKind.SOURCE_VIDEO
     assert resource.symlink is not None
-    assert resource.symlink.absolute_target == target.absolute()
+    assert resource.symlink.raw_target == link.readlink()
+    assert resource.symlink.absolute_target.name == target.name
+    assert file_identity(resource.symlink.absolute_target.parent) == file_identity(tmp_path)
     assert resource.symlink.target_kind == SymlinkTargetKind.MISSING
 
 
@@ -340,7 +342,7 @@ def test_inspection_retains_an_unclaimed_directory_symlink(
 
     The mapping is covered by constructed probes above, which run everywhere.
     This covers the wiring - probe, unknown-child collection, ``ProjectResource``
-    construction and flattening - and needs a real link, so it skips on Windows.
+    construction and flattening - and needs a real link, so it skips where links cannot be created.
     """
 
     target = tmp_path / "relocated"
@@ -360,7 +362,7 @@ def test_inspection_retains_an_unclaimed_directory_symlink(
     assert resource.kind == DirectoryResourceKind.UNKNOWN_DIRECTORY
     assert resource.management == ResourceManagement.UNDETERMINED
     assert resource.symlink is not None
-    assert resource.symlink.absolute_target == target.absolute()
+    assert file_identity(resource.symlink.absolute_target) == file_identity(target)
     assert resource.symlink.target_kind == SymlinkTargetKind.DIRECTORY
 
 

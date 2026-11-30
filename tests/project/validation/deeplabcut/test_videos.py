@@ -21,7 +21,7 @@ from dlccore.config.utils import (
     write_config,
 )
 from dlccore.project.api import inspect_project
-from dlccore.project.discovery.probe import probe_path
+from dlccore.project.discovery.probe import file_identity, probe_path
 from dlccore.project.schemas.base.findings import Reach, Severity
 from dlccore.project.schemas.base.probes import (
     FilesystemEntryKind,
@@ -332,11 +332,13 @@ def test_the_demo_placeholder_key_is_reported_missing_not_raised(
     assert finding.field_location == ("video_sets", placeholder)
 
 
+@pytest.mark.parametrize("key_parts", [("videos",), ("videos", "..", "videos")], ids=["as-is", "other-spelling"])
 def test_a_broken_link_in_videos_is_reported_once(
     valid_project: Path,
     monkeypatch: pytest.MonkeyPatch,
+    key_parts: tuple[str, ...],
 ) -> None:
-    """The structure finding at the video stands; the key adds no second one.
+    """The structure finding at the video stands; the key adds no second one, however it spells the link.
 
     The file exists so discovery lists it; both probes are faked as a broken link.
     """
@@ -351,19 +353,23 @@ def test_a_broken_link_in_videos_is_reported_once(
 
     monkeypatch.setattr("dlccore.project.discovery.observer.probe_path", fake_probe_path)
     monkeypatch.setattr(videos, "probe_path", fake_probe_path)
-    set_configured_videos(valid_project, (link,))
+    set_configured_videos(valid_project, (valid_project.joinpath(*key_parts, link.name),))
 
     snapshot = inspect_project(valid_project, validation=video_filename_request())
 
     assert [finding.code for finding in snapshot.findings] == ["PROJECT_SYMLINK_TARGET_MISSING"]
 
 
+@pytest.mark.usefixtures("without_file_ids")
 def test_a_resolved_path_never_reaches_a_finding(
     valid_project: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """On Windows with an SMB-mounted drive, ``Path.resolve`` returns ``\\\\?\\Volume{GUID}\\...``."""
+    """On Windows with an SMB-mounted drive, ``Path.resolve`` returns ``\\\\?\\Volume{GUID}\\...``.
+
+    File IDs are withheld, so comparison falls back to the resolved path.
+    """
 
     for name in ("session-01.mp4", "session-02.mp4", "session-03.mp4", "session-04.mp4"):
         (valid_project / "videos" / name).write_bytes(name.encode())
@@ -790,9 +796,11 @@ def test_two_real_links_to_one_file_collide(
     )
 
     collisions = tuple(finding for finding in snapshot.findings if finding.code == "PROJECT_RESOURCE_PATH_COLLISION")
+    collision_paths = {finding.evidence["collision_path"] for finding in collisions}
 
     assert len(collisions) == 2
-    assert {finding.evidence["collision_path"] for finding in collisions} == {str(master.absolute())}
+    assert collision_paths == {str((valid_project / "videos" / "session-01.mp4").readlink())}
+    assert {file_identity(Path(path)) for path in collision_paths} == {file_identity(master)}
 
 
 def test_a_chain_of_links_to_one_file_collides(
@@ -827,9 +835,52 @@ def test_a_chain_of_links_to_one_file_collides(
 
     by_instance = {finding.instance: finding.evidence for finding in collisions}
 
-    assert by_instance[("videos", "session-01.mp4")]["collision_path"] == str(master.absolute())
-    assert by_instance[("videos", "session-02.mp4")]["collision_path"] == str(hop.absolute())
+    assert by_instance[("videos", "session-01.mp4")]["collision_path"] == str(
+        (valid_project / "videos" / "session-01.mp4").readlink()
+    )
+    assert by_instance[("videos", "session-02.mp4")]["collision_path"] == str(
+        (valid_project / "videos" / "session-02.mp4").readlink()
+    )
+    assert file_identity(Path(by_instance[("videos", "session-02.mp4")]["collision_path"])) == file_identity(master)
     assert {tuple(evidence["collision_group"]) for evidence in by_instance.values()} == {
         ("videos", "session-01.mp4"),
     }
     assert len(collisions) == 2
+
+
+def test_a_video_symlinked_into_videos_folder_matches_config_entry(
+    valid_project: Path,
+    tmp_path: Path,
+    create_symlink_or_skip: Callable[..., None],
+) -> None:
+    """DeepLabCut's ``create_new_project(copy_videos=False)``: an absolute link in ``videos/``, declared by its path."""
+
+    source = tmp_path / "raw-data" / "session-01.mp4"
+    source.parent.mkdir()
+    source.touch()
+
+    link = valid_project / "videos" / "session-01.mp4"
+    create_symlink_or_skip(link, source.absolute())
+    set_configured_videos(valid_project, (link,))
+
+    snapshot = inspect_project(valid_project, validation=video_filename_request())
+
+    assert [finding.code for finding in snapshot.findings] == []
+
+
+def test_video_and_link_to_it_collide(
+    valid_project: Path,
+    create_symlink_or_skip: Callable[..., None],
+) -> None:
+    video = valid_project / "videos" / "session-01.mp4"
+    video.touch()
+    create_symlink_or_skip(valid_project / "videos" / "session-02.mp4", video.absolute())
+
+    snapshot = inspect_project(valid_project, validation=video_filename_request())
+
+    collisions = [finding for finding in snapshot.findings if finding.code == "PROJECT_RESOURCE_PATH_COLLISION"]
+
+    assert sorted(finding.instance for finding in collisions) == [
+        ("videos", "session-01.mp4"),
+        ("videos", "session-02.mp4"),
+    ]
