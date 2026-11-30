@@ -166,10 +166,10 @@ def test_probe_symlink_to_unsupported_target_type(
 
     real_stat = Path.stat
 
-    def fake_stat(self: Path, *args: object, **kwargs: object) -> os.stat_result:
-        result = real_stat(self, *args, **kwargs)
+    def fake_stat(self: Path, *args: object, follow_symlinks: bool = True, **kwargs: object) -> os.stat_result:
+        result = real_stat(self, *args, follow_symlinks=follow_symlinks, **kwargs)
 
-        if _same_file(self, target):
+        if follow_symlinks and _same_file(self, target):
             fake_mode = (result.st_mode & ~stat.S_IFMT(result.st_mode)) | stat.S_IFCHR
             return os.stat_result((fake_mode, *result[1:]))
 
@@ -250,11 +250,11 @@ def test_probe_symlink_target_access_failure(
 
     real_stat = Path.stat
 
-    def fake_stat(self: Path, *args: object, **kwargs: object) -> os.stat_result:
-        if _same_file(self, target):
+    def fake_stat(self: Path, *args: object, follow_symlinks: bool = True, **kwargs: object) -> os.stat_result:
+        if follow_symlinks and _same_file(self, target):
             raise PermissionError("Access is denied")
 
-        return real_stat(self, *args, **kwargs)
+        return real_stat(self, *args, follow_symlinks=follow_symlinks, **kwargs)
 
     monkeypatch.setattr(Path, "stat", fake_stat)
 
