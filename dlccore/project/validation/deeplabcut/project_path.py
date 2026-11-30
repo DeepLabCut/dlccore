@@ -11,10 +11,9 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
-from dlccore.project.discovery.probe import probe_path
+from dlccore.project.discovery.probe import file_identity, probe_path
 from dlccore.project.schemas.base.core import is_absolute_path
 from dlccore.project.schemas.base.finding_codes import ConfigFindingCode
 from dlccore.project.schemas.base.findings import Finding
@@ -71,7 +70,7 @@ def validate_project_path(
 
         if probe.status == PathProbeStatus.OBSERVED:
             try:
-                if os.path.samefile(declared_path, observed_path):
+                if file_identity(Path(declared_path)) == file_identity(observed_path):
                     return ()
             except (OSError, ValueError) as error:
                 # The entry exists but cannot be compared, such as a link whose target is gone.
