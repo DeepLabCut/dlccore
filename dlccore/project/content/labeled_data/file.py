@@ -22,8 +22,8 @@ from dlccore.io.labeled_data._checks.file import (
     frames_with_unnamed_parts,
     has_no_frames,
     header_is_unrecognised,
+    keypoints_missing_likelihood,
     keypoints_with_unrecognised_coords,
-    keypoints_without_the_likelihood_others_store,
     legacy_h5_key,
     non_numeric_columns,
     row_index_is_unrecognised,
@@ -74,7 +74,7 @@ def _coords(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
 
 
 def _partial_likelihood(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
-    found = keypoints_without_the_likelihood_others_store(data.raw_header)
+    found = keypoints_missing_likelihood(data.raw_header)
     keypoints: list[JsonValue] = [keypoint_evidence(columns.keypoint) for columns in found]
     return finding(Code.LABELED_DATA_LIKELIHOOD_PARTIAL, data, at, keypoints=keypoints) if found else ()
 
@@ -131,7 +131,7 @@ REPORTS: tuple[Report, ...] = (
     Report(unknown_h5_key, Code.LABELED_DATA_H5_UNKNOWN_KEY, _unknown_key),
     Report(header_is_unrecognised, Code.LABELED_DATA_HEADER_UNRECOGNISED, _header),
     Report(keypoints_with_unrecognised_coords, Code.LABELED_DATA_COORDS_UNRECOGNISED, _coords),
-    Report(keypoints_without_the_likelihood_others_store, Code.LABELED_DATA_LIKELIHOOD_PARTIAL, _partial_likelihood),
+    Report(keypoints_missing_likelihood, Code.LABELED_DATA_LIKELIHOOD_PARTIAL, _partial_likelihood),
     Report(non_numeric_columns, Code.LABELED_DATA_VALUES_NOT_NUMERIC, _not_numeric),
     Report(has_no_frames, Code.LABELED_DATA_NO_FRAMES, _no_frames),
     Report(row_index_is_unrecognised, Code.LABELED_DATA_ROW_INDEX_UNRECOGNISED, _row_index),
