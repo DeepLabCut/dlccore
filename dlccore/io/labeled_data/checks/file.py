@@ -108,7 +108,7 @@ def keypoints_with_unrecognised_coords(header: LabeledDataHeader) -> tuple[Keypo
     )
 
 
-def keypoints_without_the_likelihood_others_store(header: LabeledDataHeader) -> tuple[KeypointColumns, ...]:
+def keypoints_missing_likelihood(header: LabeledDataHeader) -> tuple[KeypointColumns, ...]:
     """Return the keypoints with no ``likelihood`` column when at least one other keypoint has one.
 
     Empty when every keypoint has a likelihood (machine labels) or none does (human labels).

@@ -27,8 +27,8 @@ from dlccore.io.labeled_data.checks.file import (
     frames_with_unnamed_parts,
     has_no_frames,
     header_is_unrecognised,
+    keypoints_missing_likelihood,
     keypoints_with_unrecognised_coords,
-    keypoints_without_the_likelihood_others_store,
     non_numeric_columns,
     row_index_is_unrecognised,
 )
@@ -118,7 +118,7 @@ def _value_positions(df: pd.DataFrame, header: LabeledDataHeader) -> list[dict[s
             f"{columns.keypoint} has coordinates {list(columns.coords)}; x, y and optionally likelihood are "
             "needed, each once."
         )
-    if lacking := keypoints_without_the_likelihood_others_store(header):
+    if lacking := keypoints_missing_likelihood(header):
         stores = next(columns.keypoint for columns in header.keypoints if LIKELIHOOD_COORD in columns.coords)
         raise ValueError(
             f"Some keypoints store a likelihood and others do not: {stores} does, {lacking[0].keypoint} does not."
