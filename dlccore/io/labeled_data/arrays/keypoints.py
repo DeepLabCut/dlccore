@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import overload
@@ -46,10 +47,17 @@ class LabeledDataKeypoints(Sequence[Keypoint]):
         """
 
         object.__setattr__(self, "keypoints", tuple(self.keypoints))
-        if len(set(self.keypoints)) != len(self.keypoints):
-            raise ValueError("a keypoint appears more than once")
-        if len({keypoint.individual is None for keypoint in self.keypoints}) > 1:
-            raise ValueError("either every keypoint names an individual or none does")
+        repeated = next((k for k, n in Counter(self.keypoints).items() if n > 1), None)
+        if repeated is not None:
+            raise ValueError(
+                f"Keypoint {repeated} appears {self.keypoints.count(repeated)} times; each keypoint appears once."
+            )
+        unnamed = sum(keypoint.individual is None for keypoint in self.keypoints)
+        if 0 < unnamed < len(self.keypoints):
+            raise ValueError(
+                f"{len(self.keypoints) - unnamed} of {len(self.keypoints)} keypoints are tied to an individual; "
+                "either every keypoint has an individual, or none does."
+            )
 
     @overload
     def __getitem__(self, index: int) -> Keypoint: ...
@@ -69,6 +77,8 @@ class LabeledDataKeypoints(Sequence[Keypoint]):
 
     @property
     def multi_animal(self) -> bool:
+        """Whether the keypoints name individuals."""
+
         return any(keypoint.individual is not None for keypoint in self.keypoints)
 
     @property

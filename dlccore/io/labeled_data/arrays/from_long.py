@@ -57,8 +57,8 @@ class LabeledDataArrays:
 
         if (self.likelihood is not None) != self.keypoints.has_likelihood:
             raise ValueError(
-                f"likelihood is {'present' if self.likelihood is not None else 'absent'}; ``keypoints`` says "
-                f"has_likelihood={self.keypoints.has_likelihood}."
+                f"likelihood is {'present' if self.likelihood is not None else 'absent'}; "
+                f"keypoints.has_likelihood is {self.keypoints.has_likelihood}."
             )
 
         shape = (len(self.frames), len(self.keypoints))
@@ -102,10 +102,8 @@ def long_to_arrays(labels: LabeledData) -> LabeledDataArrays:
     xy = np.stack([values(coordinate) for coordinate in POSITION_COORDS], axis=-1)
     likelihood = values(LIKELIHOOD_COORD) if labels.has_likelihood else None
 
-    keypoint_set = LabeledDataKeypoints(keypoints, has_likelihood=likelihood is not None)
-    return LabeledDataArrays(
-        frames, keypoint_set, _read_only(xy), None if likelihood is None else _read_only(likelihood)
-    )
+    ordered = LabeledDataKeypoints(keypoints, has_likelihood=likelihood is not None)
+    return LabeledDataArrays(frames, ordered, _read_only(xy), None if likelihood is None else _read_only(likelihood))
 
 
 def _read_only(array: np.ndarray) -> np.ndarray:

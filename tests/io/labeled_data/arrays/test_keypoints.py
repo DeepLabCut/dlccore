@@ -13,7 +13,7 @@ from dataclasses import FrozenInstanceError, replace
 from pathlib import Path
 
 import pytest
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from dlccore.io.labeled_data import Keypoint, LabeledDataKeypoints, read_labeled_data
 
@@ -55,6 +55,16 @@ def test_keypoints_round_trip_through_json_with_a_type_adapter() -> None:
     assert adapter.validate_json(adapter.dump_json(keypoints)) == keypoints
 
 
+def test_json_with_a_repeated_keypoint_is_refused() -> None:
+    adapter = TypeAdapter(LabeledDataKeypoints)
+    payload = adapter.dump_json(LabeledDataKeypoints(SINGLE, has_likelihood=False))
+    repeated = payload.replace(b'"bodypart":"tail"', b'"bodypart":"nose"')
+    assert repeated != payload  # control: the payload was altered
+
+    with pytest.raises(ValidationError, match="appears 2 times"):
+        adapter.validate_json(repeated)
+
+
 def test_keypoints_are_frozen() -> None:
     keypoints = LabeledDataKeypoints(SINGLE, has_likelihood=False)
 
@@ -63,12 +73,12 @@ def test_keypoints_are_frozen() -> None:
 
 
 def test_a_keypoint_may_appear_once() -> None:
-    with pytest.raises(ValueError, match="more than once"):
+    with pytest.raises(ValueError, match="appears 2 times"):
         LabeledDataKeypoints((*SINGLE, SINGLE[0]), has_likelihood=False)
 
 
 def test_individuals_are_named_on_every_keypoint_or_none() -> None:
-    with pytest.raises(ValueError, match="every keypoint"):
+    with pytest.raises(ValueError, match="1 of 3 keypoints name an individual"):
         LabeledDataKeypoints((*SINGLE, Keypoint("Sc", "a", "ear")), has_likelihood=False)
 
 
