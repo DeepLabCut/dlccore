@@ -22,8 +22,8 @@ from dlccore.io.labeled_data.checks.file import (
     frames_with_unnamed_parts,
     has_no_frames,
     header_is_unrecognised,
+    keypoints_missing_likelihood,
     keypoints_with_unrecognised_coords,
-    keypoints_without_the_likelihood_others_store,
     non_numeric_columns,
     row_index_is_unrecognised,
     unread_h5_keys,
@@ -200,12 +200,12 @@ def test_x_y_and_an_optional_likelihood_in_any_order_are_not_found(coords: tuple
 def test_a_keypoint_without_the_likelihood_another_stores_is_found() -> None:
     header = _header({"nose": ("x", "y", "likelihood"), "tail": ("x", "y"), "ear": ("x", "y", "likelihood")})
 
-    assert [columns.keypoint.bodypart for columns in keypoints_without_the_likelihood_others_store(header)] == ["tail"]
+    assert [columns.keypoint.bodypart for columns in keypoints_missing_likelihood(header)] == ["tail"]
 
 
 @pytest.mark.parametrize("coords", [("x", "y"), ("x", "y", "likelihood")], ids=["none_store_one", "all_store_one"])
 def test_keypoints_that_agree_on_a_likelihood_are_not_found(coords: tuple[str, ...]) -> None:
-    assert keypoints_without_the_likelihood_others_store(_header({"nose": coords, "tail": coords})) == ()
+    assert keypoints_missing_likelihood(_header({"nose": coords, "tail": coords})) == ()
 
 
 @pytest.mark.parametrize("value", ["1.0", True, 1 + 2j], ids=["text", "bool", "complex"])
