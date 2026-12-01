@@ -18,8 +18,9 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from dlccore.io.labeled_data.arrays.keypoints import LabeledDataKeypoints
 from dlccore.io.labeled_data.long.model import FRAME_COLUMNS, keypoints_of
-from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS, FramePath, Keypoint
+from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS, FramePath
 
 if TYPE_CHECKING:
     from dlccore.io.labeled_data.long.model import LabeledData
@@ -36,13 +37,13 @@ class LabeledDataArrays:
 
     Attributes:
         frames: The frames, in frame order.
-        keypoints: The keypoints, in keypoint order.
+        keypoints: The keypoints, in keypoint order, and whether ``likelihood`` is present.
         xy: Shape ``(frames, keypoints, 2)``; values as stored, NaN where missing.
         likelihood: Shape ``(frames, keypoints)``, NaN where missing; ``None`` when the labels store none.
     """
 
     frames: tuple[FramePath, ...]
-    keypoints: tuple[Keypoint, ...]
+    keypoints: LabeledDataKeypoints
     xy: np.ndarray
     likelihood: np.ndarray | None
 
@@ -50,8 +51,15 @@ class LabeledDataArrays:
         """Refuse arrays that do not have one entry per frame and keypoint.
 
         Raises:
-            ValueError: If ``xy`` is not ``(frames, keypoints, 2)``, or ``likelihood`` not ``(frames, keypoints)``.
+            ValueError: If ``xy`` is not ``(frames, keypoints, 2)``, ``likelihood`` not ``(frames, keypoints)``, or
+                ``likelihood`` is present when ``keypoints`` says it is not, or the reverse.
         """
+
+        if (self.likelihood is not None) != self.keypoints.has_likelihood:
+            raise ValueError(
+                f"likelihood is {'present' if self.likelihood is not None else 'absent'}; ``keypoints`` says "
+                f"has_likelihood={self.keypoints.has_likelihood}."
+            )
 
         shape = (len(self.frames), len(self.keypoints))
         if self.xy.shape != (*shape, 2):
@@ -94,7 +102,10 @@ def long_to_arrays(labels: LabeledData) -> LabeledDataArrays:
     xy = np.stack([values(coordinate) for coordinate in POSITION_COORDS], axis=-1)
     likelihood = values(LIKELIHOOD_COORD) if labels.has_likelihood else None
 
-    return LabeledDataArrays(frames, keypoints, _read_only(xy), None if likelihood is None else _read_only(likelihood))
+    keypoint_set = LabeledDataKeypoints(keypoints, has_likelihood=likelihood is not None)
+    return LabeledDataArrays(
+        frames, keypoint_set, _read_only(xy), None if likelihood is None else _read_only(likelihood)
+    )
 
 
 def _read_only(array: np.ndarray) -> np.ndarray:

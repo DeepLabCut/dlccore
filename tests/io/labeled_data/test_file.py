@@ -104,6 +104,7 @@ def test_the_package_exports_exactly_the_consumer_surface() -> None:
         "LabeledData",
         "LabeledDataArrays",
         "LabeledDataFile",
+        "LabeledDataKeypoints",
         "read_labeled_data",
         "write_labeled_data",
     ]

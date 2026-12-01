@@ -16,7 +16,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from dlccore.io.labeled_data import BodypartScope, Keypoint, LabeledData, LabeledDataArrays, read_labeled_data
+from dlccore.io.labeled_data import (
+    BodypartScope,
+    Keypoint,
+    LabeledData,
+    LabeledDataArrays,
+    LabeledDataKeypoints,
+    read_labeled_data,
+)
 
 FIXTURES_DIR = Path(__file__).parents[2] / "fixtures" / "labeled_data"
 FIXTURES = sorted(path.name for path in FIXTURES_DIR.glob("*") if path.suffix in {".h5", ".csv"})
@@ -25,13 +32,15 @@ KEYPOINTS = tuple(Keypoint("Sc", None, bodypart) for bodypart in ("nose", "tail"
 
 
 def _arrays(**changes: object) -> LabeledDataArrays:
-    arrays = LabeledDataArrays(FRAMES, KEYPOINTS, np.zeros((2, 3, 2)), np.zeros((2, 3)))
+    arrays = LabeledDataArrays(
+        FRAMES, LabeledDataKeypoints(KEYPOINTS, has_likelihood=True), np.zeros((2, 3, 2)), np.zeros((2, 3))
+    )
     return replace(arrays, **changes)
 
 
 def test_arrays_matching_their_frames_and_keypoints_are_built() -> None:
     # Control for the refusals below.
-    assert _arrays(likelihood=None).xy.shape == (2, 3, 2)
+    assert _arrays().xy.shape == (2, 3, 2)
 
 
 @pytest.mark.parametrize(
@@ -50,6 +59,14 @@ def test_likelihood_must_have_one_value_per_frame_and_keypoint(likelihood: np.nd
         _arrays(likelihood=likelihood)
 
 
+@pytest.mark.parametrize("has_likelihood", [True, False])
+def test_likelihood_is_present_exactly_when_the_keypoints_say_so(has_likelihood: bool) -> None:
+    keypoints = LabeledDataKeypoints(KEYPOINTS, has_likelihood=not has_likelihood)
+
+    with pytest.raises(ValueError, match="has_likelihood"):
+        _arrays(keypoints=keypoints, likelihood=np.zeros((2, 3)) if has_likelihood else None)
+
+
 def test_every_fixture_is_found() -> None:
     # Control: an empty glob would let the parametrized tests below pass by running nothing.
     assert len(FIXTURES) == 10
@@ -62,7 +79,7 @@ def test_the_arrays_equal_the_long_values_on_every_fixture(filename: str) -> Non
 
     arrays = labels.labeled_data.to_arrays()
 
-    assert (arrays.frames, arrays.keypoints) == (labels.frames, labels.keypoints)
+    assert (arrays.frames, tuple(arrays.keypoints)) == (labels.frames, labels.keypoints)
     at = (long["frame_index"].to_numpy(), long["keypoint_index"].to_numpy())
     np.testing.assert_array_equal(arrays.xy[at], long[["x", "y"]].to_numpy())
     if "likelihood" in long.columns:
