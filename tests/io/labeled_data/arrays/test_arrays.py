@@ -79,7 +79,7 @@ def test_the_arrays_equal_the_long_values_on_every_fixture(filename: str) -> Non
 
     arrays = labels.labeled_data.to_arrays()
 
-    assert (arrays.frames, tuple(arrays.keypoints)) == (labels.frames, labels.keypoints)
+    assert (arrays.frames, arrays.keypoints) == (labels.frames, labels.keypoints)
     at = (long["frame_index"].to_numpy(), long["keypoint_index"].to_numpy())
     np.testing.assert_array_equal(arrays.xy[at], long[["x", "y"]].to_numpy())
     if "likelihood" in long.columns:

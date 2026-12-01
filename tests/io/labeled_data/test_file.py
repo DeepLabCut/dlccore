@@ -41,9 +41,43 @@ def test_every_fixture_reads_as_its_wide_storage_interprets_it(filename: str) ->
 
     assert labels.path == path
     assert isinstance(labels._stored, WideLabeledDataStorage)
-    assert (labels.keypoints, labels.frames) == (storage.keypoints, storage.frames)
     assert labels.keypoints is not None
+    assert (tuple(labels.keypoints), labels.frames) == (storage.keypoints, storage.frames)
     assert labels.frames is not None
+
+
+@pytest.mark.parametrize("filename", FIXTURES)
+def test_the_file_keypoints_are_the_keypoints_of_its_arrays(filename: str) -> None:
+    labels = read_labeled_data(FIXTURES_DIR / filename)
+
+    assert labels.keypoints == labels.labeled_data.to_arrays().keypoints
+
+
+def test_a_file_without_frames_still_has_its_keypoints(tmp_path: Path) -> None:
+    labels = _read_written(tmp_path, pd.DataFrame(columns=_wide_columns(), dtype=float))
+
+    assert labels.keypoints is not None
+    assert labels.keypoints.bodyparts == ("nose", "tail")
+    assert not labels.keypoints.has_likelihood
+
+
+def test_keypoints_disagreeing_on_a_likelihood_have_none(tmp_path: Path) -> None:
+    columns = pd.MultiIndex.from_tuples(
+        [
+            ("Sc", "nose", "x"),
+            ("Sc", "nose", "y"),
+            ("Sc", "nose", "likelihood"),
+            ("Sc", "tail", "x"),
+            ("Sc", "tail", "y"),
+        ],
+        names=["scorer", "bodyparts", "coords"],
+    )
+    agreeing = _read_written(tmp_path, pd.DataFrame([[1.0, 2.0, 3.0, 4.0]], columns=_wide_columns()))
+    assert agreeing.keypoints is not None  # control: the same header with no likelihood at all
+
+    labels = _read_written(tmp_path, pd.DataFrame([[1.0, 2.0, 0.9, 3.0, 4.0]], columns=columns))
+
+    assert labels.keypoints is None
 
 
 def _read_written(tmp_path: Path, df: pd.DataFrame) -> LabeledDataFile:

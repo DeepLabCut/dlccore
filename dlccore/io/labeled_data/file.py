@@ -18,7 +18,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dlccore.io.file_stat import FileStat
-from dlccore.io.labeled_data.model import FramePath, Keypoint
+from dlccore.io.labeled_data.arrays.keypoints import LabeledDataKeypoints
+from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, FramePath
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -48,10 +49,19 @@ class LabeledDataFile:
     stat: FileStat | None
 
     @property
-    def keypoints(self) -> tuple[Keypoint, ...] | None:
-        """The keypoints, in order of first appearance; ``None`` when invalid."""
+    def keypoints(self) -> LabeledDataKeypoints | None:
+        """The keypoints, in column order, as in ``labeled_data.to_arrays().keypoints``; also for a file with no frames.
 
-        return self._stored.keypoints
+        ``None`` when the header is unrecognised, or when only some keypoints store a likelihood.
+        """
+
+        from dlccore.io.labeled_data._checks.file import keypoints_missing_likelihood
+
+        keypoints = self._stored.keypoints
+        if keypoints is None or keypoints_missing_likelihood(self._stored.header):
+            return None
+        has_likelihood = any(LIKELIHOOD_COORD in columns.coords for columns in self._stored.header.keypoints)
+        return LabeledDataKeypoints(keypoints, has_likelihood=has_likelihood)
 
     @property
     def frames(self) -> tuple[FramePath, ...] | None:
