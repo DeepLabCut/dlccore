@@ -78,7 +78,7 @@ def test_a_keypoint_may_appear_once() -> None:
 
 
 def test_individuals_are_named_on_every_keypoint_or_none() -> None:
-    with pytest.raises(ValueError, match="1 of 3 keypoints name an individual"):
+    with pytest.raises(ValueError, match="1 of 3 keypoints are tied to an individual"):
         LabeledDataKeypoints((*SINGLE, Keypoint("Sc", "a", "ear")), has_likelihood=False)
 
 
