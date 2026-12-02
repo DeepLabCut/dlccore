@@ -76,6 +76,18 @@ def test_read_errors_propagate_unchanged(tmp_path: Path) -> None:
         read_labeled_data(tmp_path / "CollectedData_Sc.txt")
 
 
+def test_a_path_given_as_text_reads_and_writes_as_a_path(tmp_path: Path) -> None:
+    source = FIXTURES_DIR / "single_animal_human.h5"
+
+    from_text = read_labeled_data(str(source))
+    target = tmp_path / "CollectedData_Sc.h5"
+    write_labeled_data(from_text.labeled_data, str(target), replaces=None)
+
+    assert from_text.path == source
+    assert from_text.frames == read_labeled_data(source).frames
+    assert read_labeled_data(target).frames == from_text.frames
+
+
 def test_two_reads_of_one_file_are_distinct_and_hashable() -> None:
     first, second = (read_labeled_data(FIXTURES_DIR / "single_animal_human.h5") for _ in range(2))
 

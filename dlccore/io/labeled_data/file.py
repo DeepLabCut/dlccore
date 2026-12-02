@@ -115,7 +115,7 @@ class LabeledDataFile:
         return self._stored.dataframe.copy()
 
 
-def read_labeled_data(path: Path) -> LabeledDataFile:
+def read_labeled_data(path: str | Path) -> LabeledDataFile:
     """Read one labeled-data file.
 
     Args:
@@ -128,6 +128,7 @@ def read_labeled_data(path: Path) -> LabeledDataFile:
 
     from dlccore.io.labeled_data.wide.storage import read_wide_labeled_data
 
+    path = Path(path)
     try:
         stat = FileStat.of(path)
     except OSError:
@@ -142,7 +143,7 @@ def read_labeled_data(path: Path) -> LabeledDataFile:
 # Revisit later for files that:
 # - Are rebuilt to be overwritten
 # - On network or synced storage where a stat may not be stable (hashing may be required).
-def write_labeled_data(labels: LabeledData, path: Path, *, replaces: FileStat | None) -> FileStat:
+def write_labeled_data(labels: LabeledData, path: str | Path, *, replaces: FileStat | None) -> FileStat:
     """Write labels in DeepLabCut's current form: ``path`` (``.h5``) and its ``.csv`` twin.
 
     Writes are atomic, and ``path`` is replaced only if it corresponds to the state snapshot described by ``replaces``.
@@ -173,4 +174,4 @@ def write_labeled_data(labels: LabeledData, path: Path, *, replaces: FileStat | 
 
     from dlccore.io.labeled_data.wide.storage import write_wide_labeled_data
 
-    return write_wide_labeled_data(labels, path, replaces=replaces)
+    return write_wide_labeled_data(labels, Path(path), replaces=replaces)
