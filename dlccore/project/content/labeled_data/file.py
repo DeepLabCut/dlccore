@@ -43,7 +43,7 @@ def keypoint_evidence(keypoint: Keypoint) -> dict[str, JsonValue]:
 
 
 def _multi_key(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
-    selection = data.key_selection
+    selection = data._key_selection
     if selection is None or not unread_h5_keys(selection):
         return ()
     keys_found: list[JsonValue] = list(selection.keys_found)
@@ -51,30 +51,30 @@ def _multi_key(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
 
 
 def _legacy_key(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
-    key = legacy_h5_key(data.key_selection)
+    key = legacy_h5_key(data._key_selection)
     return finding(Code.LABELED_DATA_H5_LEGACY_KEY, data, at, key=key) if key else ()
 
 
 def _unknown_key(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
-    key = unknown_h5_key(data.key_selection)
+    key = unknown_h5_key(data._key_selection)
     return finding(Code.LABELED_DATA_H5_UNKNOWN_KEY, data, at, key=key) if key else ()
 
 
 def _header(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
-    if not header_is_unrecognised(data.raw_header):
+    if not header_is_unrecognised(data._raw_header):
         return ()
-    level_names: list[JsonValue] = [None if name is None else str(name) for name in data.raw_header.level_names]
+    level_names: list[JsonValue] = [None if name is None else str(name) for name in data._raw_header.level_names]
     return finding(Code.LABELED_DATA_HEADER_UNRECOGNISED, data, at, level_names=level_names)
 
 
 def _coords(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
-    found = keypoints_with_unrecognised_coords(data.raw_header)
+    found = keypoints_with_unrecognised_coords(data._raw_header)
     keypoints: list[JsonValue] = [{**keypoint_evidence(c.keypoint), "coords": list(c.coords)} for c in found]
     return finding(Code.LABELED_DATA_COORDS_UNRECOGNISED, data, at, keypoints=keypoints) if found else ()
 
 
 def _partial_likelihood(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
-    found = keypoints_missing_likelihood(data.raw_header)
+    found = keypoints_missing_likelihood(data._raw_header)
     keypoints: list[JsonValue] = [keypoint_evidence(columns.keypoint) for columns in found]
     return finding(Code.LABELED_DATA_LIKELIHOOD_PARTIAL, data, at, keypoints=keypoints) if found else ()
 
@@ -88,11 +88,11 @@ def _not_numeric(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
 
 
 def _no_frames(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
-    return finding(Code.LABELED_DATA_NO_FRAMES, data, at) if has_no_frames(data.raw_row_index) else ()
+    return finding(Code.LABELED_DATA_NO_FRAMES, data, at) if has_no_frames(data._raw_row_index) else ()
 
 
 def _row_index(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
-    row_index = data.raw_row_index
+    row_index = data._raw_row_index
     if not row_index_is_unrecognised(row_index):
         return ()
     first = next(entry for entry in row_index.entries if not isinstance(entry, str))
@@ -102,20 +102,20 @@ def _row_index(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
 def _frame_rows(code: Code, rows: tuple[int, ...], data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
     if not rows:
         return ()
-    first_frame: list[JsonValue] = [repr(part) for part in data.raw_row_index.frames[rows[0]]]
+    first_frame: list[JsonValue] = [repr(part) for part in data._raw_row_index.frames[rows[0]]]
     return finding(code, data, at, row_count=len(rows), first_frame=first_frame)
 
 
 def _frame_depth(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
-    return _frame_rows(Code.LABELED_DATA_FRAME_DEPTH, frames_of_other_depth(data.raw_row_index), data, at)
+    return _frame_rows(Code.LABELED_DATA_FRAME_DEPTH, frames_of_other_depth(data._raw_row_index), data, at)
 
 
 def _frame_part(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
-    return _frame_rows(Code.LABELED_DATA_FRAME_PART_UNNAMED, frames_with_unnamed_parts(data.raw_row_index), data, at)
+    return _frame_rows(Code.LABELED_DATA_FRAME_PART_UNNAMED, frames_with_unnamed_parts(data._raw_row_index), data, at)
 
 
 def _absorbed(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
-    frame: list[JsonValue] = list(frame_absorbed_into_index_names(data.raw_row_index))
+    frame: list[JsonValue] = list(frame_absorbed_into_index_names(data._raw_row_index))
     return finding(Code.LABELED_DATA_CSV_FRAME_ABSORBED, data, at, frame=frame) if frame else ()
 
 
