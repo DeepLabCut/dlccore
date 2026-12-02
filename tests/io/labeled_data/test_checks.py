@@ -232,15 +232,15 @@ def _csv_with_first_frame(tmp_path: Path, *, flat: bool, empty: bool = True) -> 
 @pytest.mark.parametrize("flat", [False, True], ids=["path_parts", "flat_paths"])
 def test_a_first_frame_pandas_read_as_index_names_is_found(tmp_path: Path, *, flat: bool) -> None:
     labels = read_labeled_data(_csv_with_first_frame(tmp_path, flat=flat))
-    assert len(labels.raw_row_index.entries) == 1  # control: the CSV did lose its first frame
+    assert len(labels._raw_row_index.entries) == 1  # control: the CSV did lose its first frame
 
-    assert frame_absorbed_into_index_names(labels.raw_row_index) == ("labeled-data", "Sample4", "0155.png")
+    assert frame_absorbed_into_index_names(labels._raw_row_index) == ("labeled-data", "Sample4", "0155.png")
 
 
 def test_a_csv_whose_first_frame_has_values_absorbs_nothing(tmp_path: Path) -> None:
     labels = read_labeled_data(_csv_with_first_frame(tmp_path, flat=False, empty=False))
 
-    assert frame_absorbed_into_index_names(labels.raw_row_index) == ()
+    assert frame_absorbed_into_index_names(labels._raw_row_index) == ()
 
 
 @pytest.mark.parametrize(

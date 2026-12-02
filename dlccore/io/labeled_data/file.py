@@ -33,10 +33,9 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class LabeledDataFile:
-    """One labeled-data file: its table as read, and its labels as the model where they can be interpreted.
+    """One labeled-data file: raw table and labels (under the model) where possible.
 
-    Its facts (``key_selection``, ``writer_stamp``, ``writer_stamp_error``, ``raw_header``, ``raw_row_index``) say
-    what the stored file holds, uninterpreted; the checks take them. Nothing else reads the storage behind them.
+    Provides the contents of the file, uninterpreted.
 
     Attributes:
         path: The path as given; never resolved.
@@ -61,7 +60,7 @@ class LabeledDataFile:
         return self._stored.frames
 
     @property
-    def key_selection(self) -> H5KeySelection | None:
+    def _key_selection(self) -> H5KeySelection | None:
         """The keys of an H5 file and the one read; ``None`` for a container with one table, such as CSV."""
 
         return self._stored.key_selection
@@ -79,13 +78,13 @@ class LabeledDataFile:
         return self._stored.writer_stamp_error
 
     @property
-    def raw_header(self) -> LabeledDataHeader:
+    def _raw_header(self) -> LabeledDataHeader:
         """The column header as stored, classified."""
 
         return self._stored.header
 
     @property
-    def raw_row_index(self) -> LabeledDataRowIndex:
+    def _raw_row_index(self) -> LabeledDataRowIndex:
         """The row index as stored, classified with level names, entries and frame parts."""
 
         return self._stored.row_index

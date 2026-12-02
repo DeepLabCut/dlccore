@@ -211,14 +211,14 @@ def test_a_file_exposes_its_stored_facts_read_only(filename: str) -> None:
     labels = read_labeled_data(FIXTURES_DIR / filename)
     stored = labels._stored
 
-    assert labels.key_selection is stored.key_selection
+    assert labels._key_selection is stored.key_selection
     assert (labels.writer_stamp, labels.writer_stamp_error) == (stored.writer_stamp, stored.writer_stamp_error)
-    assert (labels.raw_header, labels.raw_row_index) == (stored.header, stored.row_index)
+    assert (labels._raw_header, labels._raw_row_index) == (stored.header, stored.row_index)
     with pytest.raises(AttributeError):
-        labels.raw_header = stored.header  # type: ignore[misc]
+        labels._raw_header = stored.header  # type: ignore[misc]
 
 
 def test_an_h5_file_has_a_key_selection_and_a_csv_none() -> None:
     # Control for the identity checks above: a fact that differs by container is not trivially None.
-    assert read_labeled_data(FIXTURES_DIR / "single_animal_human.h5").key_selection is not None
-    assert read_labeled_data(FIXTURES_DIR / "multi_animal_unique_bodyparts.csv").key_selection is None
+    assert read_labeled_data(FIXTURES_DIR / "single_animal_human.h5")._key_selection is not None
+    assert read_labeled_data(FIXTURES_DIR / "multi_animal_unique_bodyparts.csv")._key_selection is None
