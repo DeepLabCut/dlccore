@@ -101,6 +101,33 @@ def test_only_io_and_content_import_the_private_labeled_data_modules() -> None:
     assert outside == {}
 
 
+PRIVATE_FILE_FACTS = frozenset({"_key_selection", "_raw_header", "_raw_row_index"})
+
+
+def _private_file_fact_reads() -> dict[str, list[str]]:
+    reads: dict[str, list[str]] = {}
+    for path in sorted(PACKAGE_ROOT.rglob("*.py")):
+        parts = path.relative_to(PACKAGE_ROOT.parent).with_suffix("").parts
+        module = ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        names = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
+        reads[module] = sorted(names & PRIVATE_FILE_FACTS)
+    return reads
+
+
+def test_only_io_and_content_read_the_private_file_facts() -> None:
+    # The facts are typed by _wide, so they follow the same boundary as the private modules
+    found = _private_file_fact_reads()
+
+    assert found[f"{CONTENT}.labeled_data.file"]  # control: content reports the facts as findings
+    outside = {
+        module: names
+        for module, names in found.items()
+        if names and not (_within(module, IO) or _within(module, CONTENT))
+    }
+    assert outside == {}
+
+
 def _may_import_from_io(module: str, name: str) -> bool:
     """Content may import any of io; the layout may import its suffixes, which are data only."""
 
