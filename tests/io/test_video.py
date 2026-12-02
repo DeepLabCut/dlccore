@@ -21,6 +21,7 @@ import pytest
 
 cv2 = pytest.importorskip("cv2", reason="OpenCV comes with the optional 'video' extra")
 
+from dlccore.io.errors import UnreadableFileError  # noqa: E402
 from dlccore.io.video import _MAX_FORWARD_DECODE, Video  # noqa: E402
 
 if TYPE_CHECKING:
@@ -309,19 +310,52 @@ def test_a_read_after_a_failed_read_returns_no_frame_a_fresh_seek_would_not(dama
         assert got in (index, "IndexError", expected), f"frame {index}"
 
 
-def test_a_path_that_is_not_a_file_is_a_file_not_found_error(tmp_path: Path) -> None:
-    with pytest.raises(FileNotFoundError, match="does not point to a file"):
-        Video(tmp_path)
+@pytest.mark.parametrize("name", ["missing.mp4", ""], ids=["missing", "directory"])
+def test_a_path_that_is_not_a_file_is_unreadable(tmp_path: Path, name: str) -> None:
+    with pytest.raises(UnreadableFileError, match="not a file"):
+        Video(tmp_path / name)
 
 
-def test_a_file_opencv_cannot_open_is_an_os_error(tmp_path: Path) -> None:
+def test_a_file_opencv_cannot_open_is_unreadable(tmp_path: Path) -> None:
     path = tmp_path / "not_a_video.mp4"
     path.write_bytes(b"not a video")
 
-    with pytest.raises(OSError, match="could not be opened") as raised:
+    with pytest.raises(UnreadableFileError, match="could not be opened") as raised:
         Video(path)
 
     assert str(path) in str(raised.value)
+
+
+def test_rotation_metadata_opencv_cannot_apply_is_unreadable(video_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    opened = cv2.VideoCapture
+
+    class _CannotRotate:
+        """The real capture, reporting 90 degrees of rotation metadata and refusing to apply it."""
+
+        def __init__(self, *args: object) -> None:
+            self._stream = opened(*args)
+
+        def isOpened(self) -> bool:  # noqa: N802
+            return self._stream.isOpened()
+
+        def set(self, prop: int, value: object) -> bool:
+            return False if prop == cv2.CAP_PROP_ORIENTATION_AUTO else self._stream.set(prop, value)
+
+        def get(self, prop: int) -> float:
+            return 90.0 if prop == cv2.CAP_PROP_ORIENTATION_META else self._stream.get(prop)
+
+        def release(self) -> None:
+            self._stream.release()
+
+    monkeypatch.setattr(cv2, "VideoCapture", _CannotRotate)
+
+    with pytest.raises(UnreadableFileError, match="cannot rotate"):
+        Video(video_path)
+
+
+def test_an_unreadable_video_is_still_an_os_error() -> None:
+    # Callers written against the earlier OSError keep catching it.
+    assert issubclass(UnreadableFileError, OSError)
 
 
 class _Refusing:
@@ -347,7 +381,7 @@ class _Refusing:
 @pytest.mark.parametrize(
     ("refused", "index", "error", "message"),
     [
-        ("set", N_FRAMES - 1, OSError, "seek to frame"),
+        ("set", N_FRAMES - 1, UnreadableFileError, "seek to frame"),
         ("read", 0, IndexError, "read frame"),
         ("grab", 3, IndexError, "grab frame"),
     ],

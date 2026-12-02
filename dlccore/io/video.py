@@ -20,6 +20,8 @@ from types import TracebackType
 import cv2
 import numpy as np
 
+from dlccore.io.errors import UnreadableFileError
+
 _MAX_FORWARD_DECODE = 8
 
 
@@ -38,22 +40,24 @@ class Video:
             video_path: The video file.
 
         Raises:
-            FileNotFoundError: If ``video_path`` is not a file.
-            OSError: If OpenCV cannot open it, or it has rotation metadata OpenCV cannot apply.
+            UnreadableFileError: If ``video_path`` is not a file or OpenCV cannot open it (or has rotation metadata
+                OpenCV cannot apply).
         """
 
         if not Path(video_path).is_file():
-            raise FileNotFoundError(f'Video path "{video_path}" does not point to a file.')
+            raise UnreadableFileError(f"{video_path}: not a file.")
 
         self._path = str(video_path)
         self._stream = cv2.VideoCapture(self._path)
         if not self._stream.isOpened():
-            raise OSError(f"{self._path}: video could not be opened by OpenCV.")
+            raise UnreadableFileError(f"{self._path}: video could not be opened by OpenCV.")
         # OpenCV 4.11.0 alone defaults to off; 4.10 and 4.12 onwards default to on
         rotates = self._stream.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)
         if not rotates and int(self._stream.get(cv2.CAP_PROP_ORIENTATION_META)) % 360 != 0:
             self._stream.release()
-            raise OSError(f"{self._path}: OpenCV cannot rotate this video's frames by its rotation metadata.")
+            raise UnreadableFileError(
+                f"{self._path}: OpenCV cannot rotate this video's frames by its rotation metadata."
+            )
 
         self._n_frames = int(self._stream.get(cv2.CAP_PROP_FRAME_COUNT))
         self._width = int(self._stream.get(cv2.CAP_PROP_FRAME_WIDTH))
@@ -104,7 +108,7 @@ class Video:
         """Position the stream so the next read returns frame ``ind``, clamped to the video.
 
         Raises:
-            OSError: If OpenCV refuses the seek.
+            UnreadableFileError: If OpenCV refuses the seek.
         """
 
         ind = max(0, min(ind, len(self) - 1))
@@ -112,7 +116,7 @@ class Video:
             ok = self._stream.set(cv2.CAP_PROP_POS_FRAMES, ind)
             if not ok:
                 self._pos = None
-                raise OSError(f"{self._path}: failed to seek to frame {ind}")
+                raise UnreadableFileError(f"{self._path}: failed to seek to frame {ind}")
             self._pos = ind
 
     def _known_position(self) -> int:
@@ -157,6 +161,7 @@ class Video:
 
         Raises:
             IndexError: If ``ind`` is outside the reported frame count, or the frame cannot be decoded.
+            UnreadableFileError: If OpenCV refuses to seek to it.
         """
 
         if ind < 0 or ind >= len(self):
@@ -174,7 +179,12 @@ class Video:
         return self._read_next()
 
     def read_frames(self, start: int, stop: int) -> np.ndarray:
-        """Return frames ``start`` to ``stop`` (exclusive), clamped to the video, as ``(n, height, width, 3)``."""
+        """Return frames ``start`` to ``stop`` (exclusive), clamped to the video, as ``(n, height, width, 3)``.
+
+        Raises:
+            IndexError: If a frame cannot be decoded.
+            UnreadableFileError: If OpenCV refuses to seek to ``start``.
+        """
 
         start = max(0, start)
         stop = min(stop, len(self))
@@ -198,6 +208,7 @@ class Video:
 
         Raises:
             IndexError: If ``start`` is outside the reported frame count.
+            UnreadableFileError: On the first ``next()``, if OpenCV refuses to seek to ``start``.
         """
 
         if start < 0 or start >= len(self):
