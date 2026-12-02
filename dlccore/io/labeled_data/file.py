@@ -137,6 +137,11 @@ def read_labeled_data(path: Path) -> LabeledDataFile:
     return LabeledDataFile(path, stored, stat)
 
 
+# `replaces` is required currently, with no unconditional overwrite.
+# For now this is meant to protect human labels (napari-deeplabcut, DeepLabCut's merge).
+# Revisit later for files that:
+# - Are rebuilt to be overwritten
+# - On network or synced storage where a stat may not be stable (hashing may be required).
 def write_labeled_data(labels: LabeledData, path: Path, *, replaces: FileStat | None) -> FileStat:
     """Write labels in DeepLabCut's current form: ``path`` (``.h5``) and its ``.csv`` twin.
 
