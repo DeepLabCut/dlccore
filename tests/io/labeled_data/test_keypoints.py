@@ -9,14 +9,16 @@
 # Licensed under GNU Lesser General Public License v3.0
 #
 
-from dataclasses import FrozenInstanceError, fields
+from dataclasses import FrozenInstanceError, fields, replace
+from pathlib import Path
 
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from dlccore.io.labeled_data import KeypointDataFields
+from dlccore.io.labeled_data import KeypointDataFields, read_labeled_data
 from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifier, KeypointIdentifiers
 
+FIXTURES_DIR = Path(__file__).parents[1] / "fixtures" / "labeled_data"
 SINGLE = tuple(KeypointIdentifier("Sc", None, bodypart) for bodypart in ("nose", "tail"))
 MULTI = (
     *(KeypointIdentifier("Sc", individual, bodypart) for individual in ("a", "b") for bodypart in ("nose", "tail")),
@@ -99,6 +101,24 @@ def test_single_animal_keypoints_have_bodyparts_and_no_individuals() -> None:
 
     assert not keypoints.multi_animal
     assert (keypoints.individuals, keypoints.bodyparts, keypoints.unique_bodyparts) == ((), ("nose", "tail"), ())
+
+
+def test_the_arrays_of_a_fixture_name_its_individuals_and_unique_bodyparts() -> None:
+    labels = read_labeled_data(FIXTURES_DIR / "multi_animal_unique_bodyparts.h5").labeled_data
+    keypoints = labels.to_arrays().identifiers
+
+    assert keypoints.multi_animal
+    assert keypoints.individuals
+    assert keypoints.unique_bodyparts
+    assert "single" not in keypoints.individuals
+
+
+def test_selected_frames_keep_the_keypoints() -> None:
+    arrays = read_labeled_data(FIXTURES_DIR / "single_animal_machine.h5").labeled_data.to_arrays()
+
+    first_frame = replace(arrays, frames=arrays.frames[:1], xy=arrays.xy[:1], likelihood=arrays.likelihood[:1])
+
+    assert first_frame.identifiers is arrays.identifiers
 
 
 @pytest.mark.parametrize(
