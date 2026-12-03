@@ -61,13 +61,14 @@ class LabeledDataHeader:
         level_names: The header's level names, as stored.
         shape: The DeepLabCut layout these level names match, or ``UNRECOGNISED``.
         keypoints: The keypoints, in order of first appearance; empty when ``shape`` is ``UNRECOGNISED``.
-        columns: The raw column tuples, kept only when ``shape`` is ``UNRECOGNISED`` so that nothing is lost.
+        unrecognised_columns: The raw column tuples, kept only when ``shape`` is ``UNRECOGNISED`` so that nothing is
+            lost.
     """
 
     level_names: tuple[str | None, ...]
     shape: LabeledDataHeaderShape
     keypoints: tuple[KeypointColumns, ...] = ()
-    columns: tuple[tuple[str, ...], ...] = ()
+    unrecognised_columns: tuple[tuple[str, ...], ...] = ()
 
 
 HEADER_DEPTHS: tuple[int, ...] = tuple(sorted({len(level_names) for level_names in _HEADER_SHAPES}, reverse=True))
@@ -101,7 +102,7 @@ def classify_labeled_data_header(
     shape = header_shape(level_names)
 
     if shape is LabeledDataHeaderShape.UNRECOGNISED:
-        return LabeledDataHeader(level_names=level_names, shape=shape, columns=columns)
+        return LabeledDataHeader(level_names=level_names, shape=shape, unrecognised_columns=columns)
 
     groups: dict[tuple[str, str | None, str], list[tuple[str, int]]] = {}
 

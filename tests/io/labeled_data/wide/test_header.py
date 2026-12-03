@@ -86,7 +86,7 @@ def test_unrecognised_level_names_keep_the_columns_and_raise_nothing() -> None:
 
     header = classify_labeled_data_header(("scorer", "bodyparts", "coords", "extra"), columns)
 
-    assert (header.shape, header.keypoints, header.columns) == (
+    assert (header.shape, header.keypoints, header.unrecognised_columns) == (
         LabeledDataHeaderShape.UNRECOGNISED,
         (),
         (("Sc", "nose", "x", "extra"),),
