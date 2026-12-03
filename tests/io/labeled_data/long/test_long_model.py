@@ -228,6 +228,58 @@ def test_labels_without_frames_have_the_full_tables_columns_and_no_rows(multi: b
     assert schema(empty) == schema(full)
 
 
+FRAME_0 = ("labeled-data", "s1", "img0.png")
+FRAME_1 = ("labeled-data", "s1", "img1.png")
+
+
+def test_frames_are_the_frame_paths_in_frame_order() -> None:
+    labels = LabeledData.from_long_df(_long())
+
+    assert labels.frames == (FRAME_0, FRAME_1)
+    assert LabeledData.without_frames(labels.identifiers, labels.data_fields).frames == ()
+
+
+def test_selecting_frames_keeps_them_in_the_order_given_with_their_values() -> None:
+    labels = LabeledData.from_long_df(_long(multi=True, likelihood=True))
+
+    selected = labels.select(frame_positions=[1, 0])
+
+    assert selected.frames == (FRAME_1, FRAME_0)
+    assert (selected.identifiers, selected.data_fields) == (labels.identifiers, labels.data_fields)
+    np.testing.assert_array_equal(selected.to_arrays().xy, labels.to_arrays().xy[[1, 0]])
+
+
+@pytest.mark.parametrize("likelihood", [False, True], ids=["xy", "likelihood"])
+def test_selecting_no_frame_keeps_the_keypoints_and_data_fields(likelihood: bool) -> None:
+    labels = LabeledData.from_long_df(_long(multi=True, likelihood=likelihood))
+
+    selected = labels.select(frame_positions=[])
+
+    assert selected.frames == ()
+    assert (selected.identifiers, selected.data_fields) == (labels.identifiers, labels.data_fields)
+
+
+def test_one_of_two_frames_sharing_a_path_can_be_selected() -> None:
+    # A repeated frame, as dropduplicatesinannotatinfiles removes: positions tell the copies apart, paths cannot.
+    df = _long()
+    df["image"] = pd.Categorical(["img0.png"] * len(df))
+    labels = LabeledData.from_long_df(df)
+
+    selected = labels.select(frame_positions=[0])
+
+    assert labels.frames == (FRAME_0, FRAME_0)
+    assert selected.frames == (FRAME_0,)
+
+
+@pytest.mark.parametrize(
+    ("positions", "message"),
+    [([2], "Frame positions [2] are out of range"), ([-1], "[-1] are out of range"), ([0, 0], "[0] are given more")],
+)
+def test_selecting_a_frame_that_is_not_there_or_twice_is_refused(positions: list[int], message: str) -> None:
+    with pytest.raises(ValueError, match=re.escape(message)):
+        LabeledData.from_long_df(_long()).select(frame_positions=positions)
+
+
 def test_the_long_format_changes_only_with_its_version() -> None:
     held = LabeledData.from_long_df(_long(multi=True, likelihood=True)).to_long_df()
 
