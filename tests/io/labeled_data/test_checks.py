@@ -9,12 +9,15 @@
 # Licensed under GNU Lesser General Public License v3.0
 #
 
+import importlib
+from pathlib import Path, PurePath
 
 import pandas as pd
 import pytest
 
 from dlccore.io.labeled_data import KeypointIdentifier, LabeledData
 from dlccore.io.labeled_data._checks.file import (
+    frame_absorbed_into_index_names,
     frames_of_other_depth,
     frames_with_unnamed_parts,
     has_no_frames,
@@ -23,10 +26,18 @@ from dlccore.io.labeled_data._checks.file import (
     keypoints_with_unrecognised_coords,
     non_numeric_columns,
     row_index_is_unrecognised,
+    unread_h5_keys,
 )
+from dlccore.io.labeled_data._checks.model import (
+    keypoints_with_empty_individual,
+    likelihood_in_human_labels,
+    missing_keypoints,
+)
+from dlccore.io.labeled_data._wide.h5 import H5KeySelectionOutcome, select_h5_key
 from dlccore.io.labeled_data._wide.header import LabeledDataHeader, classify_labeled_data_header
 from dlccore.io.labeled_data._wide.row_index import LabeledDataRowIndex, classify_labeled_data_row_index
 
+FIXTURES_DIR = Path(__file__).parents[1] / "fixtures" / "labeled_data"
 SINGLE_ANIMAL_LEVELS = ["scorer", "bodyparts", "coords"]
 MULTI_ANIMAL_LEVELS = ["scorer", "individuals", "bodyparts", "coords"]
 
@@ -44,6 +55,77 @@ def _individual(scorer: str, individual: str, bodypart: str) -> KeypointIdentifi
 
 
 WITH_LIKELIHOOD = _labels([("Sc", "nose")], coords=("x", "y", "likelihood"))
+
+
+def test_a_likelihood_in_human_labels_is_found() -> None:
+    assert likelihood_in_human_labels(WITH_LIKELIHOOD, PurePath("labeled-data/s1/CollectedData_Sc.h5"))
+
+
+@pytest.mark.parametrize(
+    ("labels", "name"),
+    [
+        (WITH_LIKELIHOOD, "machinelabels-iter0.h5"),
+        (WITH_LIKELIHOOD, "collecteddata_Sc.h5"),
+        (_labels([("Sc", "nose")]), "CollectedData_Sc.h5"),
+    ],
+    ids=["machine_labels", "other_case", "no_likelihood"],
+)
+def test_a_likelihood_elsewhere_or_human_labels_without_one_is_not_found(labels: LabeledData, name: str) -> None:
+    assert not likelihood_in_human_labels(labels, PurePath(name))
+
+
+def test_an_individual_lacking_a_bodypart_another_has_is_found() -> None:
+    labels = _labels([("Sc", "mouse1", "nose"), ("Sc", "mouse1", "tail"), ("Sc", "mouse2", "nose")])
+
+    assert missing_keypoints(labels) == (_individual("Sc", "mouse2", "tail"),)
+
+
+def test_missing_keypoints_come_in_individual_then_bodypart_order() -> None:
+    labels = _labels([("Sc", "mouse1", "tail"), ("Sc", "mouse2", "nose"), ("Sc", "mouse3", "ear")])
+
+    assert missing_keypoints(labels) == (
+        _individual("Sc", "mouse1", "nose"),
+        _individual("Sc", "mouse1", "ear"),
+        _individual("Sc", "mouse2", "tail"),
+        _individual("Sc", "mouse2", "ear"),
+        _individual("Sc", "mouse3", "tail"),
+        _individual("Sc", "mouse3", "nose"),
+    )
+
+
+@pytest.mark.parametrize(
+    "keypoints",
+    [
+        [("Sc", "mouse1", "nose"), ("Sc", "mouse2", "nose")],
+        [("Sc", "mouse1", "nose"), ("Sc", "mouse2", "nose"), ("Sc", "single", "box")],
+        [("Sc1", "mouse1", "nose"), ("Sc2", "mouse2", "tail")],
+        [("Sc", "nose"), ("Sc", "tail")],
+    ],
+    ids=["complete", "unique_bodyparts_apart", "scorers_apart", "single_animal"],
+)
+def test_no_keypoint_is_missing_where_every_individual_has_its_scorers_bodyparts(
+    keypoints: list[tuple[str, ...]],
+) -> None:
+    assert missing_keypoints(_labels(keypoints)) == ()
+
+
+def test_the_keys_a_multi_key_file_leaves_unread_are_found() -> None:
+    selection = select_h5_key(FIXTURES_DIR / "ambiguous_multi_key.h5")
+    assert selection.outcome is H5KeySelectionOutcome.MULTI_KEY  # control: the fixture is the case under test
+
+    unread = unread_h5_keys(selection)
+
+    assert unread
+    assert set(unread) == set(selection.keys_found) - {selection.selected_key}
+
+
+@pytest.mark.parametrize("filename", ["single_animal_human.h5", "single_animal_human_legacy_index.h5"])
+def test_a_file_with_one_key_leaves_none_unread(filename: str) -> None:
+    assert unread_h5_keys(select_h5_key(FIXTURES_DIR / filename)) == ()
+
+
+def test_a_container_without_keys_leaves_none_unread() -> None:
+    assert unread_h5_keys(None) == ()
 
 
 def _parts(frames: list[tuple[object, ...]], names: tuple[object, ...] = ()) -> LabeledDataRowIndex:
@@ -128,3 +210,38 @@ def test_a_column_of_values_that_are_not_real_numbers_is_found(value: object) ->
 
 def test_integer_and_float_columns_are_not_found() -> None:
     assert non_numeric_columns(pd.DataFrame({("Sc", "nose", "x"): [1], ("Sc", "nose", "y"): [float("nan")]})) == ()
+
+
+def _csv_with_first_frame(tmp_path: Path, *, flat: bool, empty: bool = True) -> Path:
+    frames = [("labeled-data", "Sample4", "0155.png"), ("labeled-data", "Sample4", "0156.png")]
+    index = pd.Index(["/".join(frame) for frame in frames]) if flat else pd.MultiIndex.from_tuples(frames)
+    columns = pd.MultiIndex.from_tuples([("Sc", "nose", "x"), ("Sc", "nose", "y")], names=SINGLE_ANIMAL_LEVELS)
+    first = [float("nan")] * 2 if empty else [1.0, 2.0]
+    path = tmp_path / "CollectedData_Sc.csv"
+    pd.DataFrame([first, [3.0, 4.0]], index=index, columns=columns).to_csv(path)
+    return path
+
+
+@pytest.mark.parametrize(
+    "names",
+    [(None, None, None), ("image",), ("a", "b"), ("labeled-data", None, "img0.png")],
+    ids=["unnamed", "one_name", "two_names", "one_unnamed"],
+)
+def test_index_names_that_spell_no_three_part_frame_are_not_found(names: tuple[object, ...]) -> None:
+    assert frame_absorbed_into_index_names(_parts([("labeled-data", "s1", "img1.png")], names=names)) == ()
+
+
+def test_checks_are_split_into_file_and_model_facts() -> None:
+    importlib.import_module("dlccore.io.labeled_data._checks.file")
+    importlib.import_module("dlccore.io.labeled_data._checks.model")
+
+
+def test_a_keypoint_whose_individual_is_named_empty_is_found() -> None:
+    labels = _labels([("Sc", "mouse1", "nose"), ("Sc", "", "nose")])
+
+    assert keypoints_with_empty_individual(labels) == (_individual("Sc", "", "nose"),)
+
+
+@pytest.mark.parametrize("keypoints", [[("Sc", "mouse1", "nose")], [("Sc", "nose")]], ids=["named", "single_animal"])
+def test_named_or_absent_individuals_are_not_found(keypoints: list[tuple[str, ...]]) -> None:
+    assert keypoints_with_empty_individual(_labels(keypoints)) == ()
