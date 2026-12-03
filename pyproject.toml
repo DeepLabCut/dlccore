@@ -28,6 +28,8 @@ dependencies = [
   "ruamel-yaml>=0.16",
   "typing-extensions",
 ]
+optional-dependencies.all = [ "dlccore[hdf5]" ]
+optional-dependencies.hdf5 = [ "pandas[hdf5]", "tables>=3.10.1", "typing-extensions>=4.7" ]
 urls.Homepage = "https://github.com/DeepLabCut/dlccore"
 urls.Repository = "https://github.com/DeepLabCut/dlccore"
 

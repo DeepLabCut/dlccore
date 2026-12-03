@@ -14,8 +14,10 @@ no format module loaded until it is imported.
 """
 
 import ast
+import subprocess
 import sys
 from collections.abc import Iterator
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -105,6 +107,45 @@ def test_a_relative_import_in_a_package_init_resolves_inside_it() -> None:
     found = _imported_modules("from . import fingerprints\n", IO, is_package=True)
 
     assert f"{IO}.fingerprints" in found
+
+
+_FRESH_IMPORTS = (IO, f"{IO}.labeled_data._wide", f"{IO}.labeled_data._wide.h5", f"{IO}.labeled_data")
+_UNLOAD_AND_IMPORT_EACH = f"""
+import importlib, sys
+for module in {_FRESH_IMPORTS!r}:
+    for name in [name for name in sys.modules if name.split(".")[0] == "dlccore"]:
+        del sys.modules[name]
+    importlib.import_module(module)
+    print("LOADED", module, *(name for name in sys.modules if name.split(".")[0] == "dlccore"))
+"""
+
+
+@cache
+def _loaded_by_importing() -> dict[str, frozenset[str]]:
+    """Return, per module, the ``dlccore`` modules importing it loads, from one fresh interpreter per session.
+
+    ``dlccore`` is unloaded before each import; third-party modules stay cached, so only ours are reported.
+    """
+
+    result = subprocess.run([sys.executable, "-c", _UNLOAD_AND_IMPORT_EACH], capture_output=True, text=True, check=True)
+    lines = [line.split()[1:] for line in result.stdout.splitlines() if line.startswith("LOADED ")]
+
+    return {module: frozenset(loaded) for module, *loaded in lines}
+
+
+def test_each_fresh_import_starts_without_the_previous_ones() -> None:
+    # Control: the h5 module is imported just before its grandparent package, which does not import it.
+    assert f"{IO}.labeled_data._wide.h5" in _loaded_by_importing()[f"{IO}.labeled_data._wide.h5"]
+    assert f"{IO}.labeled_data._wide.h5" not in _loaded_by_importing()[f"{IO}.labeled_data"]
+
+
+def test_importing_io_does_not_load_the_video_module() -> None:
+    assert f"{IO}.video" not in _loaded_by_importing()[IO]
+
+
+@pytest.mark.parametrize("package", [f"{IO}.labeled_data", f"{IO}.labeled_data._wide"])
+def test_importing_a_labeled_data_package_does_not_load_the_h5_module(package: str) -> None:
+    assert f"{IO}.labeled_data._wide.h5" not in _loaded_by_importing()[package]
 
 
 def _reads_of_stored(path: Path) -> int:
