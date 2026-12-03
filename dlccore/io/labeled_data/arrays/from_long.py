@@ -19,7 +19,6 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifiers
-from dlccore.io.labeled_data.long.model import FRAME_COLUMNS
 from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS, FramePath, KeypointDataFields
 
 if TYPE_CHECKING:
@@ -92,10 +91,7 @@ def long_to_arrays(labels: LabeledData) -> LabeledDataArrays:
     identifiers, data_fields = labels.identifiers, labels.data_fields
     n_frames, n_keypoints = long["frame_index"].nunique(), len(identifiers)
 
-    # Rows are frame-major, so every K-th row starts a frame.
-    frame_starts = long.iloc[::n_keypoints] if n_keypoints else long.iloc[:0]
-
-    frames = tuple(zip(*(frame_starts[name].astype(str) for name in FRAME_COLUMNS), strict=True))
+    frames = labels.frames
 
     def values(coordinate: str) -> np.ndarray:
         return long[coordinate].to_numpy(dtype=float, copy=True).reshape(n_frames, n_keypoints)
