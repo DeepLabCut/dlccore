@@ -40,7 +40,7 @@ from dlccore.io.labeled_data.long.model import (
     LabeledData,
     identity_values,
 )
-from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS
+from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS, LabeledDataKeypoints
 
 
 def wide_to_long(
@@ -62,7 +62,6 @@ def wide_to_long(
         ValueError: On the first of these problems found:
 
             - Invalid header or row index;
-            - No rows;
             - A frame path is not three parts, or has a part that is neither text nor an integer;
             - A keypoint's coordinates are not ``x``, ``y`` and optionally ``likelihood``;
             - Some keypoints have a likelihood and others do not;
@@ -95,7 +94,10 @@ def wide_to_long(
     long["frame_index"] = np.repeat(np.arange(n_frames, dtype=np.int64), n_keypoints)
     long["keypoint_index"] = np.tile(np.arange(n_keypoints, dtype=np.int64), n_frames)
 
-    return LabeledData.from_long_df(pd.DataFrame(long))
+    has_likelihood = bool(positions) and LIKELIHOOD_COORD in positions[0]
+    return LabeledData.from_long_df(
+        pd.DataFrame(long), keypoints=LabeledDataKeypoints(keypoints, has_likelihood=has_likelihood)
+    )
 
 
 def wide_df_to_long(df: pd.DataFrame) -> LabeledData:
@@ -140,10 +142,10 @@ def _expanded(values: list[str], *, repeat: int = 1, tile: int = 1) -> pd.Catego
 
 
 def _frame_parts(row_index: LabeledDataRowIndex) -> list[tuple[str, ...]]:
-    """Return each frame's three parts as text, or raise naming why the row index has no model."""
+    """Return each frame's three parts as text, none for a table with no rows, or raise naming why there is no model."""
 
     if has_no_frames(row_index):
-        raise ValueError("The table has no frames; the model holds keypoints only through frames.")
+        return []
     if row_index_is_unrecognised(row_index):
         entry = next(entry for entry in row_index.entries if not isinstance(entry, str))
         raise ValueError(f"The row index is neither path parts nor path strings: entry {entry!r} is not text.")

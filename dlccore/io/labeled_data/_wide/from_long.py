@@ -16,7 +16,7 @@ from __future__ import annotations
 import pandas as pd
 
 from dlccore.io.labeled_data._wide.header import MULTI_ANIMAL_LEVELS, SINGLE_ANIMAL_LEVELS
-from dlccore.io.labeled_data.long.model import FRAME_COLUMNS, LabeledData, identity_columns
+from dlccore.io.labeled_data.long.model import FRAME_COLUMNS, LabeledData, identity_values
 from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS
 
 
@@ -32,20 +32,23 @@ def long_to_wide(labels: LabeledData) -> pd.DataFrame:
     """
 
     long = labels.to_long_df()
-    keypoint_columns = identity_columns(long)
-    coords = (*POSITION_COORDS, LIKELIHOOD_COORD) if labels.has_likelihood else POSITION_COORDS
-    n_frames, n_keypoints = long["frame_index"].nunique(), long["keypoint_index"].nunique()
+    keypoints = labels.keypoints
+    coords = (*POSITION_COORDS, LIKELIHOOD_COORD) if keypoints.has_likelihood else POSITION_COORDS
+    n_frames, n_keypoints = long["frame_index"].nunique(), len(keypoints)
 
-    # Rows are frame-major, so the first frame's rows name the keypoints and every K-th row starts a frame.
-    keypoints = long.iloc[:n_keypoints]
+    # Rows are frame-major, so every K-th row starts a frame. The header comes from the keypoints, so labels with no
+    # frames still have one.
     frames = long.iloc[::n_keypoints] if n_keypoints else long.iloc[:0]
 
     columns = pd.MultiIndex.from_arrays(
         [
-            *(keypoints[name].astype(str).repeat(len(coords)).to_numpy() for name in keypoint_columns),
+            *(
+                pd.Index(values, dtype=object).repeat(len(coords))
+                for values in identity_values(keypoints, multi_animal=keypoints.multi_animal).values()
+            ),
             list(coords) * n_keypoints,
         ],
-        names=MULTI_ANIMAL_LEVELS if labels.is_multi_animal else SINGLE_ANIMAL_LEVELS,
+        names=MULTI_ANIMAL_LEVELS if keypoints.multi_animal else SINGLE_ANIMAL_LEVELS,
     )
     index = pd.MultiIndex.from_arrays([frames[name].astype(str).to_numpy() for name in FRAME_COLUMNS])
     values = long[list(coords)].to_numpy().reshape(n_frames, n_keypoints * len(coords))

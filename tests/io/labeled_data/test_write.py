@@ -38,7 +38,7 @@ def _table(path: Path) -> LabeledData:
 
 def _labels_path(tmp_path: Path, table: LabeledData) -> Path:
     # Human labels never carry a likelihood, so labels that have one are written as machine labels.
-    return tmp_path / ("machinelabels-iter0.h5" if table.has_likelihood else "CollectedData_Sc.h5")
+    return tmp_path / ("machinelabels-iter0.h5" if table.keypoints.has_likelihood else "CollectedData_Sc.h5")
 
 
 def _without_likelihood(table: LabeledData) -> LabeledData:
@@ -252,7 +252,7 @@ def test_a_file_unchanged_since_it_was_read_is_replaced_and_the_new_stat_is_retu
 
 def test_a_human_labels_file_is_never_written_with_a_likelihood(tmp_path: Path) -> None:
     machine = _table(FIXTURES_DIR / "single_animal_machine.h5")
-    assert machine.has_likelihood
+    assert machine.keypoints.has_likelihood
 
     with pytest.raises(ValueError, match="likelihood"):
         write_labeled_data(machine, tmp_path / "CollectedData_Sc.h5", replaces=None)
@@ -266,7 +266,7 @@ def test_a_human_labels_file_takes_labels_whose_likelihood_the_caller_dropped(tm
 
     write_labeled_data(_without_likelihood(machine), path, replaces=None)
 
-    assert not _table(path).has_likelihood
+    assert not _table(path).keypoints.has_likelihood
 
 
 def test_a_machine_labels_file_keeps_its_likelihood(tmp_path: Path) -> None:

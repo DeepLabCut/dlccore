@@ -18,9 +18,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from dlccore.io.labeled_data.arrays.keypoints import LabeledDataKeypoints
-from dlccore.io.labeled_data.long.model import FRAME_COLUMNS, keypoints_of
-from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS, FramePath
+from dlccore.io.labeled_data.long.model import FRAME_COLUMNS
+from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS, FramePath, LabeledDataKeypoints
 
 if TYPE_CHECKING:
     from dlccore.io.labeled_data.long.model import LabeledData
@@ -87,23 +86,21 @@ def long_to_arrays(labels: LabeledData) -> LabeledDataArrays:
     """
 
     long = labels.to_long_df()
-    n_frames, n_keypoints = long["frame_index"].nunique(), long["keypoint_index"].nunique()
+    keypoints = labels.keypoints
+    n_frames, n_keypoints = long["frame_index"].nunique(), len(keypoints)
 
-    # Rows are frame-major, so the first frame's rows name the keypoints and every K-th row starts a frame.
-    first_frame = long.iloc[:n_keypoints]
+    # Rows are frame-major, so every K-th row starts a frame.
     frame_starts = long.iloc[::n_keypoints] if n_keypoints else long.iloc[:0]
 
     frames = tuple(zip(*(frame_starts[name].astype(str) for name in FRAME_COLUMNS), strict=True))
-    keypoints = keypoints_of(first_frame)
 
     def values(coordinate: str) -> np.ndarray:
         return long[coordinate].to_numpy(dtype=float, copy=True).reshape(n_frames, n_keypoints)
 
     xy = np.stack([values(coordinate) for coordinate in POSITION_COORDS], axis=-1)
-    likelihood = values(LIKELIHOOD_COORD) if labels.has_likelihood else None
+    likelihood = values(LIKELIHOOD_COORD) if keypoints.has_likelihood else None
 
-    ordered = LabeledDataKeypoints(keypoints, has_likelihood=likelihood is not None)
-    return LabeledDataArrays(frames, ordered, _read_only(xy), None if likelihood is None else _read_only(likelihood))
+    return LabeledDataArrays(frames, keypoints, _read_only(xy), None if likelihood is None else _read_only(likelihood))
 
 
 def _read_only(array: np.ndarray) -> np.ndarray:

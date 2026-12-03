@@ -15,11 +15,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, cast
 
 import pandas as pd
 
-from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS, Keypoint
+from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS, Keypoint, LabeledDataKeypoints
 
 if TYPE_CHECKING:
     from dlccore.io.labeled_data.arrays.from_long import LabeledDataArrays
@@ -38,7 +38,8 @@ LABELED_DATA_LONG_VERSION: LabeledDataLongVersion = "0.0"
 class LabeledData:
     """Every keypoint in every frame, one row each: dense, NaN where unlabeled, frozen.
 
-    Strict on columns, dtypes and identities, never on values.
+    Holds its keypoints apart from the rows, so labels with no frames keep them; every row's keypoint is one of them,
+    in their order. Strict on columns, dtypes and identities, never on values.
     Every method returns a new object, and the table itself is private.
     Compared and hashed by identity, as a DataFrame has neither value
     equality nor a hash.
@@ -48,28 +49,51 @@ class LabeledData:
     """
 
     _df: pd.DataFrame = field(repr=False)
+    _keypoints: LabeledDataKeypoints | None = None
 
     def __post_init__(self) -> None:
-        """Check the table against the contract, keeping a copy in frame then keypoint order.
+        """Check the table against the contract, keeping a copy in frame then keypoint order, and its keypoints.
 
         Raises:
-            ValueError: Naming the first broken rule: columns, dtypes, density, or identities.
+            ValueError: Naming the first broken rule: columns, dtypes, density, or identities; or keypoints that are
+                missing for a table with no rows, or that disagree with the rows.
         """
 
-        object.__setattr__(self, "_df", _checked(self._df))
+        checked = _checked(self._df)
+        object.__setattr__(self, "_df", checked)
+        object.__setattr__(self, "_keypoints", _checked_keypoints(checked, self._keypoints))
 
     @classmethod
-    def from_long_df(cls, df: pd.DataFrame) -> LabeledData:
+    def from_long_df(cls, df: pd.DataFrame, *, keypoints: LabeledDataKeypoints | None = None) -> LabeledData:
         """Wrap a long table holding the contract.
 
         Args:
             df: One row per frame and keypoint, in either schema; any column and row order.
+            keypoints: The table's keypoints. Required when ``df`` has no rows, which cannot name them; otherwise
+                checked against the rows. Code that selects frames passes them, so selecting none keeps them.
 
         Raises:
-            ValueError: Naming the first broken rule: columns, dtypes, density, or identities.
+            ValueError: Naming the first broken rule: columns, dtypes, density, or identities; if ``df`` has no rows
+                and ``keypoints`` is not given; or if ``keypoints`` disagrees with ``df``.
         """
 
-        return cls(df)
+        return cls(df, keypoints)
+
+    @classmethod
+    def without_frames(cls, keypoints: LabeledDataKeypoints) -> LabeledData:
+        """Labels with these keypoints and no frames, as a labels file holding only its header.
+
+        Args:
+            keypoints: The keypoints, which also say whether a likelihood is stored.
+        """
+
+        identities = MULTI_ANIMAL_KEYPOINT_COLUMNS if keypoints.multi_animal else SINGLE_ANIMAL_KEYPOINT_COLUMNS
+        values = POSITION_COORDS + ((LIKELIHOOD_COORD,) if keypoints.has_likelihood else ())
+        empty = {name: pd.Categorical([], categories=pd.Index([], dtype=object)) for name in FRAME_COLUMNS + identities}
+        empty |= {name: pd.Series([], dtype="float64") for name in values}
+        empty |= {name: pd.Series([], dtype="int64") for name in ORDER_COLUMNS}
+
+        return cls(pd.DataFrame(empty), keypoints)
 
     @classmethod
     def from_wide_df(cls, df: pd.DataFrame) -> LabeledData:
@@ -87,12 +111,10 @@ class LabeledData:
         return wide_df_to_long(df)
 
     @property
-    def is_multi_animal(self) -> bool:
-        return identity_columns(self._df) == MULTI_ANIMAL_KEYPOINT_COLUMNS
+    def keypoints(self) -> LabeledDataKeypoints:
+        """The keypoints, in order, also for labels with no frames. ``to_arrays().keypoints`` is this object."""
 
-    @property
-    def has_likelihood(self) -> bool:
-        return LIKELIHOOD_COORD in self._df.columns
+        return cast("LabeledDataKeypoints", self._keypoints)
 
     def to_arrays(self) -> LabeledDataArrays:
         from dlccore.io.labeled_data.arrays.from_long import long_to_arrays
@@ -160,9 +182,6 @@ def _checked(df: pd.DataFrame) -> pd.DataFrame:
     for column in ORDER_COLUMNS:
         if df[column].dtype != "int64":
             raise ValueError(f"Column {column!r} is {df[column].dtype}; it must be int64.")
-    if df.empty:
-        raise ValueError("The table has no frames; the model holds keypoints only through frames.")
-
     checked = df[list(expected)].sort_values(list(ORDER_COLUMNS)).reset_index(drop=True)
     _check_dense(checked)
 
@@ -185,6 +204,47 @@ def _checked(df: pd.DataFrame) -> pd.DataFrame:
         checked[column] = used.cat.reorder_categories(sorted(used.cat.categories))
 
     return checked
+
+
+def _checked_keypoints(df: pd.DataFrame, given: LabeledDataKeypoints | None) -> LabeledDataKeypoints:
+    """Return the keypoints of a checked table: ``given`` if it agrees with the rows, else those the rows name.
+
+    Raises:
+        ValueError: If ``df`` has no rows and nothing is given, or ``given`` disagrees with the table on its keypoints,
+            their order, individuals or likelihood.
+    """
+
+    has_likelihood = LIKELIHOOD_COORD in df.columns
+    multi_animal = identity_columns(df) == MULTI_ANIMAL_KEYPOINT_COLUMNS
+
+    if given is None:
+        if df.empty:
+            raise ValueError("The table has no rows, so it cannot name its keypoints; pass them as keypoints.")
+        return LabeledDataKeypoints(
+            keypoints_of(df.iloc[: df["keypoint_index"].nunique()]), has_likelihood=has_likelihood
+        )
+
+    if given.has_likelihood is not has_likelihood:
+        raise ValueError(
+            f"The keypoints {'store' if given.has_likelihood else 'do not store'} a likelihood; "
+            f"the table {'has' if has_likelihood else 'has no'} likelihood column."
+        )
+    if given and given.multi_animal is not multi_animal:
+        raise ValueError(
+            f"The keypoints {'name' if given.multi_animal else 'do not name'} individuals; "
+            f"the table {'has' if multi_animal else 'has no'} individual column."
+        )
+    if not df.empty:
+        named = keypoints_of(df.iloc[: df["keypoint_index"].nunique()])
+        if named != given.keypoints:
+            first = next((i for i, (a, b) in enumerate(zip(named, given.keypoints, strict=False)) if a != b), None)
+            detail = (
+                f"{len(named)} keypoints in the table, {len(given)} given"
+                if first is None
+                else f"keypoint_index {first} is {named[first]} in the table, {given[first]} given"
+            )
+            raise ValueError(f"The keypoints disagree with the table: {detail}.")
+    return given
 
 
 def _check_dense(df: pd.DataFrame) -> None:

@@ -72,8 +72,8 @@ def test_a_table_holding_the_contract_is_wrapped_unchanged(*, multi: bool, likel
 
     labels = LabeledData.from_long_df(df)
 
-    assert labels.is_multi_animal is multi
-    assert labels.has_likelihood is likelihood
+    assert labels.keypoints.multi_animal is multi
+    assert labels.keypoints.has_likelihood is likelihood
     pd.testing.assert_frame_equal(labels.to_long_df(), df[labels.to_long_df().columns])
 
 
@@ -179,7 +179,7 @@ def _two_indices_one_keypoint(df: pd.DataFrame) -> pd.DataFrame:
         (_missing_text, "missing at row 0"),
         (_integer_values, "float64"),
         (_float_order, "int64"),
-        (_no_rows, "no frames"),
+        (_no_rows, "cannot name its keypoints"),
         (_row_missing, re.escape("missing (1, 1)")),
         (_row_repeated, re.escape("repeated (0, 0)")),
         (_index_skipped, re.escape("missing (1, 0); out of range (2, 0)")),

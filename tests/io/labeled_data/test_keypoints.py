@@ -17,7 +17,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from dlccore.io.labeled_data import Keypoint, LabeledDataKeypoints, read_labeled_data
 
-FIXTURES_DIR = Path(__file__).parents[2] / "fixtures" / "labeled_data"
+FIXTURES_DIR = Path(__file__).parents[1] / "fixtures" / "labeled_data"
 SINGLE = tuple(Keypoint("Sc", None, bodypart) for bodypart in ("nose", "tail"))
 MULTI = (
     *(Keypoint("Sc", individual, bodypart) for individual in ("a", "b") for bodypart in ("nose", "tail")),

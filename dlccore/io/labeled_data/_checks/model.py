@@ -33,7 +33,7 @@ def likelihood_in_human_labels(labels: LabeledData, path: PurePath) -> bool:
         path: The file they were read from, or are about to be written to.
     """
 
-    return labels.has_likelihood and path.name.startswith(HUMAN_LABELS_PREFIX)
+    return labels.keypoints.has_likelihood and path.name.startswith(HUMAN_LABELS_PREFIX)
 
 
 def missing_keypoints(labels: LabeledData) -> tuple[Keypoint, ...]:
@@ -46,7 +46,7 @@ def missing_keypoints(labels: LabeledData) -> tuple[Keypoint, ...]:
         order of first appearance.
     """
 
-    keypoints = [k for k in labels.to_arrays().keypoints if k.scope is BodypartScope.INDIVIDUAL]
+    keypoints = [k for k in labels.keypoints if k.scope is BodypartScope.INDIVIDUAL]
     present = {(k.scorer, k.individual, k.bodypart) for k in keypoints}
     missing = []
     for scorer in dict.fromkeys(k.scorer for k in keypoints):
@@ -69,4 +69,4 @@ def keypoints_with_empty_individual(labels: LabeledData) -> tuple[Keypoint, ...]
     Any data that shows this should be considered malformed.
     """
 
-    return tuple(k for k in labels.to_arrays().keypoints if k.individual == "")
+    return tuple(k for k in labels.keypoints if k.individual == "")

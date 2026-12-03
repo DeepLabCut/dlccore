@@ -119,9 +119,12 @@ def keypoints_missing_likelihood(header: LabeledDataHeader) -> tuple[KeypointCol
 
 
 def non_numeric_columns(df: pd.DataFrame) -> tuple[object, ...]:
-    """Return the labels of the columns of a wide DataFrame holding text, bool or complex values."""
+    """Return the labels of the columns of a wide DataFrame holding text, bool or complex values.
 
-    return tuple(label for label, column in df.items() if not _is_real(column))
+    A table with no rows has none: a CSV holding only its header reads with text columns, but holds no value.
+    """
+
+    return tuple(label for label, column in df.items() if not (column.empty or _is_real(column)))
 
 
 def _is_real(column: pd.Series) -> bool:

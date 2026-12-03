@@ -24,10 +24,9 @@ imported.
 """
 
 from dlccore.io.labeled_data.arrays.from_long import LabeledDataArrays
-from dlccore.io.labeled_data.arrays.keypoints import LabeledDataKeypoints
 from dlccore.io.labeled_data.file import LabeledDataFile, read_labeled_data, write_labeled_data
 from dlccore.io.labeled_data.long.model import LABELED_DATA_LONG_VERSION, LabeledData
-from dlccore.io.labeled_data.model import BodypartScope, FramePath, Keypoint
+from dlccore.io.labeled_data.model import BodypartScope, FramePath, Keypoint, LabeledDataKeypoints
 
 __all__ = [
     "LABELED_DATA_LONG_VERSION",

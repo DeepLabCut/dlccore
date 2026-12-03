@@ -82,14 +82,14 @@ def test_multi_animal_keeps_the_individual_and_unique_bodyparts_under_single() -
 
     labels = _long(columns, [[1.0, 2.0, 3.0, 4.0]], FLAT[:1], MULTI_ANIMAL_LEVELS)
 
-    assert labels.is_multi_animal
+    assert labels.keypoints.multi_animal
     assert labels.to_long_df()["individual"].astype(str).tolist() == ["mouse1", "single"]
 
 
 def test_a_likelihood_is_kept_when_every_keypoint_stores_one() -> None:
     labels = _single_animal([[1.0, 2.0, 0.5, 3.0, 4.0, 0.25]], FLAT[:1], coords=("x", "y", "likelihood"))
 
-    assert labels.has_likelihood
+    assert labels.keypoints.has_likelihood
     assert labels.to_long_df()["likelihood"].tolist() == [0.5, 0.25]
 
 
