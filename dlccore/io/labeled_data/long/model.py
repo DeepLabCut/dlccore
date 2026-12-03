@@ -38,8 +38,10 @@ LABELED_DATA_LONG_VERSION: LabeledDataLongVersion = "0.0"
 class LabeledData:
     """Every keypoint in every frame, one row each: dense, NaN where unlabeled, frozen.
 
-    Holds its keypoints apart from the rows, so labels with no frames keep them; every row's keypoint is one of them,
-    in their order. Strict on columns, dtypes and identities, never on values.
+    Stores its keypoints separately from the table, so labels with no frames keep their header's keypoints.
+    When the table has rows, each frame lists exactly these keypoints, labeled or not, in the same order.
+    Construction rejects a table with wrong columns, wrong dtypes or inconsistent keypoints, but never checks the
+    coordinate values themselves: NaN (unlabeled) and infinite values are kept as given.
     Every method returns a new object, and the table itself is private.
     Compared and hashed by identity, as a DataFrame has neither value
     equality nor a hash.
@@ -55,7 +57,7 @@ class LabeledData:
         """Check the table against the contract, keeping a copy in frame then keypoint order, and its keypoints.
 
         Raises:
-            ValueError: Naming the first broken rule: columns, dtypes, density, or identities; or keypoints that are
+            ValueError: on the first broken rule: columns, dtypes, density, or identities; or keypoints that are
                 missing for a table with no rows, or that disagree with the rows.
         """
 
@@ -73,7 +75,7 @@ class LabeledData:
                 checked against the rows. Code that selects frames passes them, so selecting none keeps them.
 
         Raises:
-            ValueError: Naming the first broken rule: columns, dtypes, density, or identities; if ``df`` has no rows
+            ValueError: on the first broken rule: columns, dtypes, density, or identities; if ``df`` has no rows
                 and ``keypoints`` is not given; or if ``keypoints`` disagrees with ``df``.
         """
 

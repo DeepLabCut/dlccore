@@ -11,8 +11,9 @@
 
 """Checks on a labeled-data file as stored: H5 keys, header, row index and values.
 
-Each check takes one part of a read (the H5 key selection, the classified header or row index, or the wide
-DataFrame) and returns empty, ``None`` or ``False`` when there is nothing to report.
+Each check takes one intermediate result of reading the file, e.g. the H5 key selection.
+Any problematic items are returnedas as a truthy value.
+When there is nothing to report, it returns a falsy value.
 """
 
 from __future__ import annotations
@@ -121,7 +122,7 @@ def keypoints_missing_likelihood(header: LabeledDataHeader) -> tuple[KeypointCol
 def non_numeric_columns(df: pd.DataFrame) -> tuple[object, ...]:
     """Return the labels of the columns of a wide DataFrame holding text, bool or complex values.
 
-    A table with no rows has none: a CSV holding only its header reads with text columns, but holds no value.
+    Empty columns are skipped.
     """
 
     return tuple(label for label, column in df.items() if not (column.empty or _is_real(column)))

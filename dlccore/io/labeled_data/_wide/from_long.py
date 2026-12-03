@@ -36,10 +36,12 @@ def long_to_wide(labels: LabeledData) -> pd.DataFrame:
     coords = (*POSITION_COORDS, LIKELIHOOD_COORD) if keypoints.has_likelihood else POSITION_COORDS
     n_frames, n_keypoints = long["frame_index"].nunique(), len(keypoints)
 
-    # Rows are frame-major, so every K-th row starts a frame. The header comes from the keypoints, so labels with no
-    # frames still have one.
+    # The long table has one row per (frame, keypoint), all of a frame's keypoints together, in the same order for
+    # every frame.
     frames = long.iloc[::n_keypoints] if n_keypoints else long.iloc[:0]
 
+    # The column header is built from the keypoints, not from the rows; labels with no frames
+    # are written as a header-only file.
     columns = pd.MultiIndex.from_arrays(
         [
             *(

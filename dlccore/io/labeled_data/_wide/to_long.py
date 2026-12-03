@@ -112,7 +112,7 @@ def wide_df_to_long(df: pd.DataFrame) -> LabeledData:
 
 
 def _value_positions(df: pd.DataFrame, header: LabeledDataHeader) -> list[dict[str, int]]:
-    """Return each keypoint's column position per coordinate, in header order, or raise naming the first check found."""
+    """Return each keypoint's column position per coordinate, in header order, or raise the first failed check."""
 
     if unrecognised := keypoints_with_unrecognised_coords(header):
         columns = unrecognised[0]
@@ -142,7 +142,7 @@ def _expanded(values: list[str], *, repeat: int = 1, tile: int = 1) -> pd.Catego
 
 
 def _frame_parts(row_index: LabeledDataRowIndex) -> list[tuple[str, ...]]:
-    """Return each frame's three parts as text, none for a table with no rows, or raise naming why there is no model."""
+    """Return each frame's three parts as text, none for a table with no rows, or raise."""
 
     if has_no_frames(row_index):
         return []
