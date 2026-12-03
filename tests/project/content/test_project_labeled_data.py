@@ -198,7 +198,7 @@ def _without_frames(path: Path) -> pd.DataFrame:
 
 
 def test_a_labels_file_without_frames_is_read_through_octopus_as_found(valid_project: Path) -> None:
-    # DeepLabCut v3.0.2 and napari-deeplabcut v0.4.0 read such a file; only the model is refused.
+    # DeepLabCut v3.0.2 and napari-deeplabcut v0.4.0 read such a file; so does the model, with the header's keypoints.
     path = _session(valid_project) / HUMAN_H5
     stored = _without_frames(path)
 
@@ -206,8 +206,9 @@ def test_a_labels_file_without_frames_is_read_through_octopus_as_found(valid_pro
 
     (entry,) = [entry for entry in result.read if entry.project_relative_path.name == HUMAN_H5]
     pd.testing.assert_frame_equal(entry.data.to_raw_wide_df(), stored)
-    with pytest.raises(ValueError, match="no frames"):
-        _ = entry.data.labeled_data
+    labels = entry.data.labeled_data
+    assert [keypoint.bodypart for keypoint in labels.keypoints] == ["nose"]
+    assert labels.to_long_df().empty
 
 
 def test_a_labels_file_without_frames_read_through_octopus_is_reported(valid_project: Path) -> None:
