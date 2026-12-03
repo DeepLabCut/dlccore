@@ -144,6 +144,11 @@ def _loaded_by_importing() -> dict[str, frozenset[str]]:
     return {module: frozenset(loaded) for module, *loaded in lines}
 
 
+def test_importing_io_loads_its_fingerprints() -> None:
+    # Control: the fresh interpreter does load what io's __init__ imports, so an absence below means something.
+    assert f"{IO}.fingerprints" in _loaded_by_importing()[IO]
+
+
 def test_each_fresh_import_starts_without_the_previous_ones() -> None:
     # Control: the h5 module is imported just before its grandparent package, which does not import it.
     assert f"{IO}.labeled_data._wide.h5" in _loaded_by_importing()[f"{IO}.labeled_data._wide.h5"]
