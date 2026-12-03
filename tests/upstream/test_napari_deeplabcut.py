@@ -89,7 +89,7 @@ def test_napari_deeplabcut_reads_the_same_labeled_points(filename: str) -> None:
 
 def _rewrite(table: LabeledData, tmp_path: Path) -> Path:
     # Human labels never carry a likelihood, so labels that have one are rewritten as machine labels.
-    target = tmp_path / ("machinelabels-iter0.h5" if table.keypoints.has_likelihood else "CollectedData_Sc.h5")
+    target = tmp_path / ("machinelabels-iter0.h5" if table.data_fields.has_likelihood else "CollectedData_Sc.h5")
     write_labeled_data(table, target, replaces=None)
     return target
 
