@@ -34,6 +34,11 @@ jobs:
           python-version: ${{ matrix.python-version }}
           activate-environment: true
 
+      # Video tests that encode fixtures with ffmpeg skip without it; one OS is enough to run them
+      - name: Install ffmpeg
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
       - name: Install
         run: uv pip install ".[all]" "pytest>=8"
 
@@ -52,8 +57,11 @@ jobs:
           python-version: "3.10"
           activate-environment: true
 
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
       - name: Install the lowest version each dependency declares
-        run: uv pip install --resolution lowest-direct ".[hdf5]" "pytest>=8"
+        run: uv pip install --resolution lowest-direct ".[hdf5,video]" "pytest>=8"
 
       - name: Test
         run: pytest tests
