@@ -18,6 +18,7 @@ import pandas as pd
 import pytest
 
 from dlccore.io.labeled_data.long.model import LABELED_DATA_LONG_VERSION, LabeledData
+from dlccore.io.labeled_data.model import LabeledDataKeypoints
 
 TEXT_COLUMNS = ("folder", "dataset", "image", "scorer", "individual", "bodypart")
 # What each long-format version holds, multi-animal with likelihood: columns in order, with their dtypes.
@@ -193,6 +194,38 @@ def test_a_table_breaking_the_contract_is_refused_with_the_rule(
 ) -> None:
     with pytest.raises(ValueError, match=message):
         LabeledData.from_long_df(break_contract(_long()))
+
+
+def test_a_table_with_no_rows_takes_the_keypoints_it_is_given() -> None:
+    keypoints = LabeledData.from_long_df(_long()).keypoints
+
+    labels = LabeledData.from_long_df(_long().iloc[:0], keypoints=keypoints)
+
+    assert labels.keypoints == keypoints
+    assert labels.to_long_df().empty
+
+
+def test_keypoints_given_with_rows_must_be_the_rows_keypoints_in_order() -> None:
+    keypoints = LabeledData.from_long_df(_long()).keypoints
+    reordered = LabeledDataKeypoints(tuple(reversed(keypoints)), has_likelihood=keypoints.has_likelihood)
+
+    with pytest.raises(ValueError, match=re.escape("keypoint_index 0 is")):
+        LabeledData.from_long_df(_long(), keypoints=reordered)
+
+
+@pytest.mark.parametrize(("multi", "likelihood"), [(False, False), (True, False), (False, True), (True, True)])
+def test_labels_without_frames_have_the_full_tables_columns_and_no_rows(multi: bool, likelihood: bool) -> None:
+    full = LabeledData.from_long_df(_long(multi=multi, likelihood=likelihood))
+
+    empty = LabeledData.without_frames(full.keypoints)
+
+    assert empty.keypoints == full.keypoints
+    assert empty.to_long_df().empty
+
+    def schema(labels: LabeledData) -> list[tuple[str, str]]:
+        return [(column, str(dtype)) for column, dtype in labels.to_long_df().dtypes.items()]
+
+    assert schema(empty) == schema(full)
 
 
 def test_the_long_format_changes_only_with_its_version() -> None:

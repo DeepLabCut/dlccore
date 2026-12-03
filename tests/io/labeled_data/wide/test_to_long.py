@@ -125,6 +125,14 @@ def test_storage_frames_and_the_long_model_agree_on_an_integer_frame_part(tmp_pa
     assert storage.frames == (tuple(long.loc[0, ["folder", "dataset", "image"]].astype(str)),)
 
 
+def test_a_header_with_no_rows_is_a_model_holding_the_headers_keypoints() -> None:
+    labels = _single_animal([], pd.Index([], dtype=object))
+
+    assert [keypoint.bodypart for keypoint in labels.keypoints] == ["nose", "tail"]
+    assert labels.to_long_df().empty
+    assert labels.to_arrays().xy.shape == (0, 2, 2)
+
+
 @pytest.mark.parametrize(
     ("index", "message"),
     [
@@ -132,9 +140,8 @@ def test_storage_frames_and_the_long_model_agree_on_an_integer_frame_part(tmp_pa
         (pd.MultiIndex.from_tuples([("labeled-data", 2019.5, "img0.png")]), "neither text nor an integer"),
         (pd.MultiIndex.from_tuples([("labeled-data", True, "img0.png")]), "neither text nor an integer"),
         (pd.Index([0]), "entry 0 is not text"),
-        (pd.Index([], dtype=object), "no frames"),
     ],
-    ids=["four_parts", "float_part", "bool_part", "integer_index", "empty"],
+    ids=["four_parts", "float_part", "bool_part", "integer_index"],
 )
 def test_a_row_index_without_three_text_parts_has_no_model(index: object, message: str) -> None:
     rows = [[1.0, 2.0, 3.0, 4.0]] * len(index)

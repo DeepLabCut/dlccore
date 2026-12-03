@@ -72,6 +72,23 @@ def test_every_fixture_is_written_and_read_back_unchanged(tmp_path: Path, filena
 
 
 @pytest.mark.parametrize("filename", FIXTURES)
+def test_labels_without_frames_are_written_as_a_header_only_file_and_read_back_with_their_keypoints(
+    tmp_path: Path, filename: str
+) -> None:
+    keypoints = _table(FIXTURES_DIR / filename).keypoints
+    labels = LabeledData.without_frames(keypoints)
+    path = _labels_path(tmp_path, labels)
+
+    write_labeled_data(labels, path, replaces=None)
+
+    for written in (path, csv_twin(path)):
+        file = read_labeled_data(written)
+        assert file.frames == ()
+        assert file.keypoints == keypoints
+        assert file.labeled_data.keypoints == keypoints
+
+
+@pytest.mark.parametrize("filename", FIXTURES)
 def test_the_csv_twin_reads_back_as_the_same_table_within_float_formatting(tmp_path: Path, filename: str) -> None:
     table = _table(FIXTURES_DIR / filename)
     path = _labels_path(tmp_path, table)

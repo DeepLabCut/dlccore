@@ -45,7 +45,7 @@ def long_to_wide(labels: LabeledData) -> pd.DataFrame:
     columns = pd.MultiIndex.from_arrays(
         [
             *(
-                pd.Index(values, dtype=object).repeat(len(coords))
+                pd.Index(values).repeat(len(coords))
                 for values in identity_values(keypoints, multi_animal=keypoints.multi_animal).values()
             ),
             list(coords) * n_keypoints,
