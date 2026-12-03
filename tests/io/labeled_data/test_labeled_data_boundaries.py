@@ -49,9 +49,12 @@ def test_the_sentinel_is_spelled_only_in_wide_and_in_the_model() -> None:
 def test_the_public_surface_is_pinned() -> None:
     # Adding a name is a reviewed diff here: the per-column identifiers stay in _wide.
     assert set(dlccore.io.labeled_data.__all__) == {
+        "LABELED_DATA_LONG_VERSION",
         "BodypartScope",
         "FramePath",
         "KeypointDataFields",
         "KeypointName",
+        "LabeledData",
+        "LabeledDataArrays",
         "LabeledDataDescriptor",
     }
