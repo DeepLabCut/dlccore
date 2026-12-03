@@ -338,7 +338,7 @@ def _rewrite(source: Path, tmp_path: Path, *, move_one_point: bool = False) -> P
 
     # Human labels never carry a likelihood, so labels that have one are rewritten as machine labels.
     human = f"CollectedData_{_FIXTURE_SCORER}.h5"
-    target = tmp_path / ("machinelabels-iter0.h5" if table.keypoints.has_likelihood else human)
+    target = tmp_path / ("machinelabels-iter0.h5" if table.data_fields.has_likelihood else human)
     write_labeled_data(table, target, replaces=None)
     return target
 
