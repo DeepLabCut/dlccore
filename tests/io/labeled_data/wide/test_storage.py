@@ -74,7 +74,7 @@ def test_an_unrecognised_header_has_no_keypoints_but_keeps_its_frames(tmp_path: 
 
     assert storage.identifiers is None
     assert storage.frames == (("labeled-data", "v1", "img0.png"),)
-    assert storage.header.columns == (("nose_x",), ("nose_y",))
+    assert storage.header.unrecognised_columns == (("nose_x",), ("nose_y",))
 
 
 def test_an_unrecognised_row_index_has_no_frames_but_keeps_its_keypoints(tmp_path: Path) -> None:
