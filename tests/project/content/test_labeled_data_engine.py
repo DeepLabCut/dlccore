@@ -74,7 +74,7 @@ def test_every_file_read_is_reported_and_only_a_file_with_a_model_gets_model_rep
         return _stand_in(at, data)
 
     def model_report(data: LabeledDataFile, labels: LabeledData, at: Location) -> tuple[Finding, ...]:
-        assert labels.to_arrays().keypoints
+        assert labels.to_arrays().identifiers
         return _stand_in(at, data)
 
     monkeypatch.setattr(file, "REPORTS", (Report(file_checks.unread_h5_keys, STAND_IN, file_report),))

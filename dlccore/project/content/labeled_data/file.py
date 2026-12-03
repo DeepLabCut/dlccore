@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from pydantic import JsonValue
 
-from dlccore.io.labeled_data import Keypoint, LabeledDataFile
+from dlccore.io.labeled_data import KeypointIdentifier, LabeledDataFile
 from dlccore.io.labeled_data._checks.file import (
     frame_absorbed_into_index_names,
     frames_of_other_depth,
@@ -36,7 +36,7 @@ from dlccore.project.schemas.base.findings import Finding
 from dlccore.project.schemas.locations import Location
 
 
-def keypoint_evidence(keypoint: Keypoint) -> dict[str, JsonValue]:
+def keypoint_evidence(keypoint: KeypointIdentifier) -> dict[str, JsonValue]:
     """A keypoint as evidence: its scorer, individual (``None`` without an individuals level) and bodypart."""
 
     return {"scorer": keypoint.scorer, "individual": keypoint.individual, "bodypart": keypoint.bodypart}
@@ -69,13 +69,13 @@ def _header(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
 
 def _coords(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
     found = keypoints_with_unrecognised_coords(data._raw_header)
-    keypoints: list[JsonValue] = [{**keypoint_evidence(c.keypoint), "coords": list(c.coords)} for c in found]
+    keypoints: list[JsonValue] = [{**keypoint_evidence(c.identifier), "coords": list(c.coords)} for c in found]
     return finding(Code.LABELED_DATA_COORDS_UNRECOGNISED, data, at, keypoints=keypoints) if found else ()
 
 
 def _partial_likelihood(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
     found = keypoints_missing_likelihood(data._raw_header)
-    keypoints: list[JsonValue] = [keypoint_evidence(columns.keypoint) for columns in found]
+    keypoints: list[JsonValue] = [keypoint_evidence(columns.identifier) for columns in found]
     return finding(Code.LABELED_DATA_LIKELIHOOD_PARTIAL, data, at, keypoints=keypoints) if found else ()
 
 

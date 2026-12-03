@@ -73,7 +73,7 @@ def test_every_present_labels_file_in_scope_is_read_and_nothing_else(valid_proje
     assert result.snapshot == snapshot
     for entry in result.read:
         direct = read_labeled_data(valid_project / entry.project_relative_path)
-        assert (entry.data.keypoints, entry.data.frames) == (direct.keypoints, direct.frames)
+        assert (entry.data.identifiers, entry.data.frames) == (direct.identifiers, direct.frames)
 
 
 def test_an_unreadable_file_is_one_failed_read_with_a_merged_finding_and_the_rest_are_read(
@@ -111,7 +111,7 @@ def test_a_labels_file_with_an_upper_case_suffix_is_read_with_the_rest(valid_pro
     assert _names(result) == (sorted([HUMAN_CSV, upper.name, MACHINE_H5]), [])
     (entry,) = [entry for entry in result.read if entry.project_relative_path.name == upper.name]
     assert entry.schema_id == HUMAN_LABELS.schema_id
-    assert entry.data.keypoints is not None
+    assert entry.data.identifiers is not None
 
 
 def test_the_merged_finding_is_in_the_returned_snapshot_only(valid_project: Path) -> None:
@@ -132,7 +132,7 @@ def test_an_uninterpretable_file_is_read_and_reported_not_failed(valid_project: 
     result = read_project_labeled_data(snapshot, Scope(LABELED_DATASET))
 
     (entry,) = [entry for entry in result.read if entry.project_relative_path.name == HUMAN_H5]
-    assert entry.data.keypoints is None
+    assert entry.data.identifiers is None
     assert entry.data.frames is not None
     assert result.failed == ()
     assert _human_labels_findings(valid_project) == [LabeledDataFindingCode.LABELED_DATA_HEADER_UNRECOGNISED]
@@ -207,7 +207,7 @@ def test_a_labels_file_without_frames_is_read_through_octopus_as_found(valid_pro
     (entry,) = [entry for entry in result.read if entry.project_relative_path.name == HUMAN_H5]
     pd.testing.assert_frame_equal(entry.data.to_raw_wide_df(), stored)
     labels = entry.data.labeled_data
-    assert [keypoint.bodypart for keypoint in labels.keypoints] == ["nose"]
+    assert [keypoint.bodypart for keypoint in labels.identifiers] == ["nose"]
     assert labels.to_long_df().empty
 
 
@@ -261,7 +261,7 @@ def test_a_missing_keypoint_pair_read_through_octopus_is_reported(valid_project:
         frame.columns.get_level_values("bodyparts") == "tailbase"
     )
     frame.loc[:, ~pair].to_hdf(path, key="df_with_missing", mode="w")
-    assert len(read_labeled_data(path).keypoints) == 3
+    assert len(read_labeled_data(path).identifiers) == 3
 
     assert _human_labels_findings(valid_project)
 
