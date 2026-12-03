@@ -292,7 +292,7 @@ class LabeledDataFindingCode(FindingCode):
     LABELED_DATA_NO_FRAMES = (
         "LABELED_DATA_NO_FRAMES",
         "A labels file has a header and no frames, so it holds no labels.",
-        Severity.WARNING,
+        Severity.NOTE,
         (),
     )
     LABELED_DATA_ROW_INDEX_UNRECOGNISED = (
