@@ -15,7 +15,7 @@ from pathlib import Path, PurePath
 import pandas as pd
 import pytest
 
-from dlccore.io.labeled_data import KeypointIdentifier, LabeledData
+from dlccore.io.labeled_data import KeypointIdentifier, LabeledData, read_labeled_data
 from dlccore.io.labeled_data._checks.file import (
     frame_absorbed_into_index_names,
     frames_of_other_depth,
@@ -107,6 +107,13 @@ def test_no_keypoint_is_missing_where_every_individual_has_its_scorers_bodyparts
     keypoints: list[tuple[str, ...]],
 ) -> None:
     assert missing_keypoints(_labels(keypoints)) == ()
+
+
+@pytest.mark.parametrize(
+    "filename", ["multi_animal_human.h5", "multi_animal_machine.h5", "multi_animal_unique_bodyparts.h5"]
+)
+def test_the_multi_animal_fixtures_miss_no_keypoint(filename: str) -> None:
+    assert missing_keypoints(read_labeled_data(FIXTURES_DIR / filename).labeled_data) == ()
 
 
 def test_the_keys_a_multi_key_file_leaves_unread_are_found() -> None:
@@ -220,6 +227,20 @@ def _csv_with_first_frame(tmp_path: Path, *, flat: bool, empty: bool = True) -> 
     path = tmp_path / "CollectedData_Sc.csv"
     pd.DataFrame([first, [3.0, 4.0]], index=index, columns=columns).to_csv(path)
     return path
+
+
+@pytest.mark.parametrize("flat", [False, True], ids=["path_parts", "flat_paths"])
+def test_a_first_frame_pandas_read_as_index_names_is_found(tmp_path: Path, *, flat: bool) -> None:
+    labels = read_labeled_data(_csv_with_first_frame(tmp_path, flat=flat))
+    assert len(labels._raw_row_index.entries) == 1  # control: the CSV did lose its first frame
+
+    assert frame_absorbed_into_index_names(labels._raw_row_index) == ("labeled-data", "Sample4", "0155.png")
+
+
+def test_a_csv_whose_first_frame_has_values_absorbs_nothing(tmp_path: Path) -> None:
+    labels = read_labeled_data(_csv_with_first_frame(tmp_path, flat=False, empty=False))
+
+    assert frame_absorbed_into_index_names(labels._raw_row_index) == ()
 
 
 @pytest.mark.parametrize(

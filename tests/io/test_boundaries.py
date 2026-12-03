@@ -81,6 +81,13 @@ def _private_labeled_data_imports() -> dict[str, list[str]]:
     }
 
 
+def test_only_io_imports_the_private_labeled_data_modules() -> None:
+    found = _private_labeled_data_imports()
+
+    assert found[f"{IO}.labeled_data.file"]  # control: the file class reads through _wide
+    assert {module: names for module, names in found.items() if names and not _within(module, IO)} == {}
+
+
 def test_the_scan_reaches_io() -> None:
     # Control: io's own __init__ imports its errors module, so an empty scan cannot pass the test above.
     assert f"{IO}.errors" in dict(_package_modules())[IO]
@@ -148,6 +155,16 @@ def test_importing_a_labeled_data_package_does_not_load_the_h5_module(package: s
     assert f"{IO}.labeled_data._wide.h5" not in _loaded_by_importing()[package]
 
 
+_FILE_MODULE = PACKAGE_ROOT / "io" / "labeled_data" / "file.py"
+
+
 def _reads_of_stored(path: Path) -> int:
     tree = ast.parse(path.read_text(encoding="utf-8"))
     return sum(isinstance(node, ast.Attribute) and node.attr == "_stored" for node in ast.walk(tree))
+
+
+def test_only_the_file_class_reads_its_storage() -> None:
+    assert _reads_of_stored(_FILE_MODULE)  # control: the class itself does, so a zero below means something
+    readers = [path for path in PACKAGE_ROOT.rglob("*.py") if path != _FILE_MODULE and _reads_of_stored(path)]
+
+    assert readers == []
