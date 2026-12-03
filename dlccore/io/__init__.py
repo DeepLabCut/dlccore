@@ -17,3 +17,12 @@ Should not import from ``dlccore``.
 Each file kind's reader is imported from a dedicated module,
 to avoid loading dependencies eagerly.
 """
+
+from dlccore.io.errors import FileChangedError, UnreadableFileError
+from dlccore.io.file_stat import FileStat
+
+__all__ = [
+    "FileChangedError",
+    "FileStat",
+    "UnreadableFileError",
+]
