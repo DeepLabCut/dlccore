@@ -18,6 +18,8 @@ When there is nothing to report, it returns a falsy value.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pandas as pd
 
 from dlccore.io.labeled_data._wide.header import KeypointColumns, LabeledDataHeader, LabeledDataHeaderShape
@@ -25,11 +27,66 @@ from dlccore.io.labeled_data._wide.row_index import (
     LabeledDataRowIndex,
     RowIndexShape,
     frame_part_as_text,
+    split_frame_path,
 )
 from dlccore.io.labeled_data.long.model import FRAME_COLUMNS
 from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS
 
+if TYPE_CHECKING:
+    from dlccore.io.labeled_data._wide.h5 import H5KeySelection
+
 _COORDINATES = frozenset({*POSITION_COORDS, LIKELIHOOD_COORD})
+
+
+def unread_h5_keys(selection: H5KeySelection | None) -> tuple[str, ...]:
+    """Return the keys of a multi-key H5 file that could not be read.
+
+    Args:
+        selection: The key selection of an H5 read; ``None`` for a file that is not H5.
+
+    Returns:
+        The unread keys, in the file's order. Empty unless the file holds several keys.
+    """
+
+    from dlccore.io.labeled_data._wide.h5 import H5KeySelectionOutcome
+
+    if selection is None or selection.outcome is not H5KeySelectionOutcome.MULTI_KEY:
+        return ()
+    return tuple(key for key in selection.keys_found if key != selection.selected_key)
+
+
+def legacy_h5_key(selection: H5KeySelection | None) -> str | None:
+    """Return the file's only key if it is a legacy key, such as napari-deeplabcut's ``keypoints``.
+
+    Args:
+        selection: The key selection of an H5 read; ``None`` for a file that is not H5.
+
+    Returns:
+        The key, or ``None`` if the file is not H5, holds another key, or holds several keys.
+    """
+
+    from dlccore.io.labeled_data._wide.h5 import H5KeySelectionOutcome
+
+    return _single_key(selection, H5KeySelectionOutcome.SINGLE_LEGACY)
+
+
+def unknown_h5_key(selection: H5KeySelection | None) -> str | None:
+    """Return the file's only key if no known writer uses it (it is not in ``H5_KEY_REGISTRY``).
+
+    Args:
+        selection: The key selection of an H5 read; ``None`` for a file that is not H5.
+
+    Returns:
+        The key, or ``None`` if the file is not H5, holds a known key, or holds several keys.
+    """
+
+    from dlccore.io.labeled_data._wide.h5 import H5KeySelectionOutcome
+
+    return _single_key(selection, H5KeySelectionOutcome.SINGLE_UNKNOWN)
+
+
+def _single_key(selection: H5KeySelection | None, outcome: object) -> str | None:
+    return selection.selected_key if selection is not None and selection.outcome is outcome else None
 
 
 def header_is_unrecognised(header: LabeledDataHeader) -> bool:
@@ -103,3 +160,36 @@ def frames_with_unnamed_parts(row_index: LabeledDataRowIndex) -> tuple[int, ...]
     return tuple(
         row for row, frame in enumerate(row_index.frames) if any(frame_part_as_text(part) is None for part in frame)
     )
+
+
+def frame_absorbed_into_index_names(row_index: LabeledDataRowIndex) -> tuple[str, ...]:
+    """Return the frame path held in the row index's level names, if any.
+
+    When a CSV's first frame has no values, pandas reads that row as the row index's names, so the frame's path ends
+    up there. DeepLabCut writes no index names, so names forming a three-part path are taken to be such a frame.
+
+    Returns:
+        The path's three parts; empty if the names are not all text or do not form a three-part path. A single name
+        is split as a path, as a flat CSV index stores it.
+    """
+
+    names = [name for name in row_index.names if isinstance(name, str)]
+    if not names or len(names) != len(row_index.names):
+        return ()
+    parts = split_frame_path(names[0]) if len(names) == 1 else tuple(names)
+    return parts if len(parts) == len(FRAME_COLUMNS) else ()
+
+
+def frames_lost_to_csv(df: pd.DataFrame) -> tuple[object, ...]:
+    """Return the row-index entry that writing a wide DataFrame to CSV would lose, if any.
+
+    If the first row has no values, pandas reads it back from the CSV as the row index's names, as DeepLabCut's
+    ``convertcsv2h5`` does, and the row is gone. ``frame_absorbed_into_index_names`` finds it in a CSV already read.
+
+    Returns:
+        The first row's entry if all its values are NaN; otherwise empty.
+    """
+
+    if len(df) and df.iloc[0].isna().all():
+        return (df.index[0],)
+    return ()
