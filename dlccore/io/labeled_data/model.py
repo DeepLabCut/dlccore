@@ -26,8 +26,8 @@ LIKELIHOOD_COORD = "likelihood"
 
 # In multi-animal project, this denotes keypoints that do not belong to any individual.
 # Extra caution is needed as this is a sentinel value, make sure to treat it accordingly.
-# TODO: do not reuse this pattern in new format.
-# as this is a major source of confusion and potential bugs.
+# TODO: do not reuse this pattern in new formats
+# as it was a major source of confusion and potential bugs.
 # It should not be used in any other format than the wide table "legacy" format.
 UNIQUE_BODYPARTS_INDIVIDUAL = "single"
 
