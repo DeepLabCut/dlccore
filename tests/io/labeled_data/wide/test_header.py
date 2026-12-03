@@ -9,17 +9,24 @@
 # Licensed under GNU Lesser General Public License v3.0
 #
 
+from dataclasses import replace
+from pathlib import Path
+
 import pytest
 
 from dlccore.io.labeled_data import KeypointDataFields, LabeledDataDescriptor
+from dlccore.io.labeled_data._wide.h5 import read_labeled_data_h5
 from dlccore.io.labeled_data._wide.header import (
     LabeledDataHeader,
     LabeledDataHeaderShape,
     classify_labeled_data_header,
     descriptor_of,
 )
+from dlccore.io.labeled_data._wide.table import classify_labeled_data_read
 from dlccore.io.labeled_data.model import BodypartScope
 
+FIXTURES_DIR = Path(__file__).parents[2] / "fixtures" / "labeled_data"
+FIXTURES = sorted(path.name for path in FIXTURES_DIR.glob("*.h5"))
 SINGLE_ANIMAL = ("scorer", "bodyparts", "coords")
 MULTI_ANIMAL = ("scorer", "individuals", "bodyparts", "coords")
 HUMAN = KeypointDataFields.make_2d(with_likelihood=False)
@@ -44,10 +51,55 @@ def _multi_animal(columns: list[tuple[str, str, str, str]]) -> LabeledDataHeader
     return classify_labeled_data_header(MULTI_ANIMAL, columns)
 
 
+@pytest.mark.parametrize("filename", FIXTURES)
+def test_every_fixture_header_is_rebuilt_from_its_keypoints(filename: str) -> None:
+    df = read_labeled_data_h5(FIXTURES_DIR / filename).dataframe
+
+    header, _row_index = classify_labeled_data_read(read_labeled_data_h5(FIXTURES_DIR / filename))
+
+    assert header.shape is not LabeledDataHeaderShape.UNRECOGNISED
+    assert _rebuilt_columns(header) == list(df.columns)
+
+
+def test_the_rebuild_sees_a_tampered_keypoint() -> None:
+    # Control: a rebuild that ignored the keypoints would pass every fixture above.
+    header, _row_index = classify_labeled_data_read(read_labeled_data_h5(FIXTURES_DIR / "single_animal_human.h5"))
+    first = header.keypoints[0]
+    moved = replace(first, identifier=replace(first.identifier, bodypart="elsewhere"))
+    tampered = replace(header, keypoints=(moved, *header.keypoints[1:]))
+
+    assert _rebuilt_columns(tampered) != _rebuilt_columns(header)
+
+
+def test_unique_bodyparts_are_unique_and_never_an_individual() -> None:
+    header, _row_index = classify_labeled_data_read(
+        read_labeled_data_h5(FIXTURES_DIR / "multi_animal_unique_bodyparts.h5")
+    )
+
+    keypoints = [placed.identifier for placed in header.keypoints]
+
+    assert [(keypoint.individual, keypoint.bodypart, keypoint.scope) for keypoint in keypoints] == [
+        ("animalA", "snout", BodypartScope.INDIVIDUAL),
+        ("animalA", "tail", BodypartScope.INDIVIDUAL),
+        ("animalB", "snout", BodypartScope.INDIVIDUAL),
+        ("animalB", "tail", BodypartScope.INDIVIDUAL),
+        ("single", "feeder", BodypartScope.UNIQUE),
+    ]
+
+
 def test_a_name_containing_single_is_an_individual() -> None:
     header = _multi_animal([("Sc", "single_mouse", "nose", "x"), ("Sc", "single_mouse", "nose", "y")])
 
     assert header.keypoints[0].identifier.scope is BodypartScope.INDIVIDUAL
+
+
+def test_a_single_animal_header_has_individual_keypoints_without_a_name() -> None:
+    header, _row_index = classify_labeled_data_read(read_labeled_data_h5(FIXTURES_DIR / "single_animal_human.h5"))
+
+    assert header.shape is LabeledDataHeaderShape.SINGLE_ANIMAL
+    assert {(placed.identifier.individual, placed.identifier.scope) for placed in header.keypoints} == {
+        (None, BodypartScope.INDIVIDUAL)
+    }
 
 
 def test_reordered_columns_give_the_same_keypoints_at_other_positions() -> None:
