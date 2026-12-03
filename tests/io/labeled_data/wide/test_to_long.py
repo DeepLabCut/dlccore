@@ -9,17 +9,20 @@
 # Licensed under GNU Lesser General Public License v3.0
 #
 
-
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from dlccore.io.labeled_data import KeypointDataFields, LabeledDataDescriptor, WideHeader
-from dlccore.io.labeled_data._wide.to_long import wide_df_to_long
+from dlccore.io.labeled_data._wide.storage import read_wide_labeled_data
+from dlccore.io.labeled_data._wide.to_long import wide_df_to_long, wide_to_long
 from dlccore.io.labeled_data.long.model import LabeledData
 
+FIXTURES_DIR = Path(__file__).parents[2] / "fixtures" / "labeled_data"
+FIXTURES = sorted(path.name for path in FIXTURES_DIR.glob("*") if path.suffix in {".h5", ".csv"})
 THREE_LEVEL_NAMES = WideHeader.THREE_LEVELS.level_names
 FOUR_LEVEL_NAMES = WideHeader.FOUR_LEVELS.level_names
 
@@ -36,6 +39,21 @@ def _single_animal(rows: list[list[object]], index: object, coords: tuple[str, .
 
 
 FLAT = ["labeled-data/s1/img0.png", "labeled-data/s1/img1.png"]
+
+
+def test_every_fixture_is_found() -> None:
+    # Control: an empty glob would let the parametrized test below pass by running nothing.
+    assert len(FIXTURES) == 10
+
+
+@pytest.mark.parametrize("name", FIXTURES)
+def test_every_fixture_has_a_model_with_one_row_per_frame_and_keypoint(name: str) -> None:
+    storage = read_wide_labeled_data(FIXTURES_DIR / name)
+
+    long = wide_to_long(storage.dataframe, storage.header, storage.row_index).to_long_df()
+
+    assert storage.identifiers is not None
+    assert len(long) == len(storage.dataframe) * len(storage.identifiers)
 
 
 def test_values_are_taken_frame_major_and_as_stored() -> None:
@@ -181,6 +199,22 @@ def test_a_table_listing_a_frame_twice_has_no_model(index: object) -> None:
     # Compared once read as frames: a separator or an integer part is how a frame is stored, not which it is.
     with pytest.raises(ValueError, match=r"is at frame_positions \[0, 1\]; each frame is listed once"):
         _single_animal([[1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 8.0]], index)
+
+
+def test_storage_frames_and_the_long_model_agree_on_an_integer_frame_part(tmp_path: Path) -> None:
+    # Both read frame parts through frame_part_as_text: one policy, so the two can never disagree on a frame.
+    index = pd.MultiIndex.from_tuples([("labeled-data", 2019, "img0.png")])
+    df = pd.DataFrame(
+        [[1.0, 2.0]],
+        index=index,
+        columns=pd.MultiIndex.from_tuples([("Sc", "nose", "x"), ("Sc", "nose", "y")], names=THREE_LEVEL_NAMES),
+    )
+    df.to_hdf(tmp_path / "CollectedData_Sc.h5", key="df_with_missing", mode="w")
+    storage = read_wide_labeled_data(tmp_path / "CollectedData_Sc.h5")
+
+    long = wide_to_long(storage.dataframe, storage.header, storage.row_index).to_long_df()
+
+    assert storage.frames == (tuple(long.loc[0, ["folder", "dataset", "image"]].astype(str)),)
 
 
 def test_a_header_with_no_rows_is_a_model_holding_the_headers_keypoints() -> None:
