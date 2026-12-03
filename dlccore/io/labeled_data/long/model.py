@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal, cast
@@ -21,6 +22,7 @@ import pandas as pd
 
 from dlccore.io.labeled_data.model import (
     LIKELIHOOD_COORD,
+    FramePath,
     KeypointDataFields,
     KeypointIdentifier,
     KeypointIdentifiers,
@@ -131,6 +133,35 @@ class LabeledData:
         """What each keypoint stores: the table's value columns, also for labels with no frames."""
 
         return KeypointDataFields.make_2d(with_likelihood=LIKELIHOOD_COORD in self._df.columns)
+
+    @property
+    def frames(self) -> tuple[FramePath, ...]:
+        """Each frame's path, in frame order; empty for labels with no frames. Two frames may share a path."""
+
+        starts = self._df.drop_duplicates("frame_index")
+        return tuple(zip(*(starts[name].astype(str) for name in FRAME_COLUMNS), strict=True))
+
+    def select(self, *, frame_positions: Sequence[int]) -> LabeledData:
+        """Labels for the selected frames in the order requested. Identifiers and data fields are unchanged.
+
+        Args:
+            frame_positions: Requested positions in ``frames``, each at most once.
+
+        Raises:
+            ValueError: If a position is out of range or given twice.
+        """
+
+        positions = list(frame_positions)
+        n_frames = self._df["frame_index"].nunique()
+        if outside := [p for p in positions if not 0 <= p < n_frames]:
+            raise ValueError(f"Frame positions {outside} are out of range; the labels have {n_frames} frames.")
+        if repeated := sorted(p for p, count in Counter(positions).items() if count > 1):
+            raise ValueError(f"Frame positions {repeated} are given more than once; a frame is selected once.")
+
+        renumbered = pd.Series(range(len(positions)), index=positions, dtype="int64")
+        df = self._df[self._df["frame_index"].isin(positions)].copy()
+        df["frame_index"] = df["frame_index"].map(renumbered).astype("int64")
+        return LabeledData.from_long_df(df, identifiers=self.identifiers)
 
     def to_arrays(self) -> LabeledDataArrays:
         from dlccore.io.labeled_data.arrays.from_long import long_to_arrays
