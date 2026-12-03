@@ -131,6 +131,11 @@ def test_head_and_hub_are_kept_and_only_lit_arms_are_kept() -> None:
     assert sorted(group.name for group in kept) == sorted([*ALWAYS_SHOWN, "arm-2"])
 
 
+def _require_opencv() -> None:
+    """Skip the calling test without OpenCV: the logo cannot be drawn, and the CLI prints only the version."""
+    pytest.importorskip("cv2", reason="drawing the logo needs OpenCV")
+
+
 def _banner(
     monkeypatch: pytest.MonkeyPatch,
     arms: frozenset[str],
@@ -141,6 +146,7 @@ def _banner(
     version_line: str | None = None,
 ) -> str:
     """The banner on a simulated TTY of `width` columns, with `arms` adopting dlccore."""
+    _require_opencv()
     monkeypatch.setattr(ascii_logo, "terminal_is_wide_enough", lambda *_: True)
     monkeypatch.setattr(ascii_logo, "get_terminal_width", lambda *_, **__: width)
     monkeypatch.setattr(ascii_logo, "_stdout_can_encode", lambda *_: unicode)
@@ -191,6 +197,7 @@ def test_a_diagonal_edge_leaves_its_keypoint_on_the_next_row_not_beside_it(monke
 
 @pytest.mark.parametrize("width", [60, 80, 120])
 def test_no_diagonal_glyph_sits_right_beside_the_hub(monkeypatch: pytest.MonkeyPatch, width: int) -> None:
+    _require_opencv()
     monkeypatch.setattr(ascii_logo, "_stdout_can_encode", lambda *_: True)
     groups = load_keypoints(keypoints_path())
     chars, colors = ascii_logo._ascii_cells(
