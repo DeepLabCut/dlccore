@@ -26,7 +26,8 @@ LIKELIHOOD_COORD = "likelihood"
 
 # In multi-animal project, this denotes keypoints that do not belong to any individual.
 # Extra caution is needed as this is a sentinel value, make sure to treat it accordingly.
-# TODO: needs improvement in handling as this is a major source of confusion and potential bugs.
+# TODO: do not reuse this pattern in new format.
+# as this is a major source of confusion and potential bugs.
 # It should not be used in any other format than the wide table "legacy" format.
 UNIQUE_BODYPARTS_INDIVIDUAL = "single"
 
@@ -43,9 +44,9 @@ class BodypartScope(str, Enum):
 
 @dataclass(frozen=True)
 class KeypointIdentifier:
-    """Which keypoint: one bodypart, of one individual or unique, from one scorer.
+    """Keypoint properties.
 
-    Identifies a keypoint; never holds its values, which ``KeypointDataFields`` describes.
+    Identifies a keypoint; does not describe the data (see ``KeypointDataFields``).
 
     Attributes:
         scorer: As stored.
@@ -66,7 +67,7 @@ class KeypointIdentifier:
 
 @dataclass(frozen=True)
 class KeypointIdentifiers(Sequence[KeypointIdentifier]):
-    """The identifiers of labeled data's keypoints, in keypoint order, and nothing else.
+    """The identifiers of labeled data's keypoints, in keypoint order.
 
     Available as ``identifiers`` on:
 
@@ -76,12 +77,9 @@ class KeypointIdentifiers(Sequence[KeypointIdentifier]):
     - ``LabeledDataArrays``: the model's. Column ``k`` of each array is keypoint ``k``, so the arrays can be used
       without the model.
 
-    Pass it along with arrays that leave ``LabeledDataArrays``, such as tensors in a training dataset. Selecting
-    frames, train/test splits or batches leaves it unchanged, since only frames are removed. What each keypoint
-    stores is ``KeypointDataFields``, beside it.
-
-    A sequence of ``KeypointIdentifier``: ``len()``, indexing and iteration go through ``identifiers``. Compared
-    and hashed by value. For JSON, use ``pydantic.TypeAdapter(KeypointIdentifiers)``.
+    Pass it along with arrays that leave ``LabeledDataArrays``, such as tensors in a training dataset.
+    Selecting frames, train/test splits or batches leaves it unchanged, since only frames are removed.
+    Compared and hashed by value. For JSON, use ``pydantic.TypeAdapter(KeypointIdentifiers)``.
 
     Attributes:
         identifiers: In keypoint order.

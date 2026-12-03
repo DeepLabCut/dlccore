@@ -11,6 +11,9 @@
 
 """Per-file I/O for DeepLabCut project files.
 
-Paths in, typed results out. Imports nothing from ``dlccore`` outside this package. Each file kind's reader is
-imported from its own module, so importing does not load dependencies.
+Paths in, typed results out.
+
+Should not import from ``dlccore``.
+Each file kind's reader is imported from a dedicated module,
+to avoid loading dependencies eagerly.
 """
