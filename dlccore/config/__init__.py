@@ -32,6 +32,7 @@ __all__ = [
     "write_config",
     "get_yaml_loader",
     "get_yaml_dumper",
+    "pose",
     "versioning",
     "validation",
     "normalize_for_serialization",
