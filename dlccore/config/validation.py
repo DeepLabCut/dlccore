@@ -8,6 +8,8 @@
 #
 # Licensed under GNU Lesser General Public License v3.0
 #
+import functools
+import os
 from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, TypeAlias, TypeVar
 
@@ -15,6 +17,29 @@ import numpy as np
 from numpy.typing import NDArray
 from pydantic import AfterValidator, BeforeValidator, Field, GetPydanticSchema, InstanceOf
 from pydantic_core import PydanticUseDefault
+
+
+WINDOWS_MAX_PATH = 260
+"""Windows path length limit (`MAX_PATH`), terminating null included."""
+
+
+@functools.cache
+def windows_max_path_applies() -> bool:
+    """Whether `WINDOWS_MAX_PATH` limits file paths on this machine.
+
+    Returns:
+        True on Windows unless long paths are enabled (registry value `LongPathsEnabled`), False elsewhere.
+    """
+    if os.name != "nt":
+        return False
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\FileSystem") as key:
+            enabled, _ = winreg.QueryValueEx(key, "LongPathsEnabled")
+    except OSError:
+        return True
+    return enabled != 1
 
 
 def _describe(value: float, name: str | None = None) -> str:
