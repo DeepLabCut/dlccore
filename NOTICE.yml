@@ -14,8 +14,14 @@
     - 'tools/*.py'
   exclude:
     - 'dlccore/config/*.py'
+    - 'dlccore/config/pose/*.py'
+    - 'tests/config/pose/test_ctd_conditions.py'
+    - 'tests/config/pose/test_logger_config.py'
+    - 'tests/config/pose/test_runner_config.py'
+    - 'tests/config/pose/test_train_settings_config.py'
     - 'dlccore/deprecation.py'
-    - 'tests/config/*.py'
+    - 'tests/config/conftest.py'
+    - 'tests/config/test_*.py'
     - 'tools/update_license_headers.py'
 
 # Files ported from DeepLabCut keep the old header
@@ -30,6 +36,11 @@
     Licensed under GNU Lesser General Public License v3.0
   include:
     - 'dlccore/config/*.py'
+    - 'dlccore/config/pose/*.py'
+    - 'tests/config/pose/test_ctd_conditions.py'
+    - 'tests/config/pose/test_logger_config.py'
+    - 'tests/config/pose/test_runner_config.py'
+    - 'tests/config/pose/test_train_settings_config.py'
     - 'dlccore/deprecation.py'
     - 'tests/config/*.py'
     - 'tools/update_license_headers.py'
