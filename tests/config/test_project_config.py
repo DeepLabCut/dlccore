@@ -11,11 +11,12 @@
 """Tests for ProjectConfig — the real DLCVersionedConfig consumer."""
 
 import logging
+import os
 from pathlib import Path
 
 import pytest
 
-from dlccore.config import ProjectConfig, read_config_as_dict
+from dlccore.config import ProjectConfig, project_config, read_config_as_dict, validation
 from dlccore.config.versioning import CURRENT_CONFIG_VERSION
 
 # -----------------------------------------------------------------------------
@@ -174,6 +175,68 @@ class TestPostYamlLoadUpdates:
         cfg = ProjectConfig.from_yaml(config_path)
         assert cfg.project_path == tmp_path
         assert not cfg.is_dirty
+
+
+# -----------------------------------------------------------------------------
+# Windows path length warning (warn_windows_path_length)
+# -----------------------------------------------------------------------------
+
+_LONG_TASK = "t" * 100
+
+
+class TestWindowsPathLengthWarning:
+    @pytest.fixture(autouse=True)
+    def limit_applies(self, monkeypatch):
+        """Apply the Windows path limit on any platform, with no project warned yet."""
+        monkeypatch.setattr(project_config, "windows_max_path_applies", lambda: True)
+        monkeypatch.setattr(project_config, "_paths_warned_for_length", set())
+
+    @staticmethod
+    def _path_warnings(caplog) -> list[logging.LogRecord]:
+        return [r for r in caplog.records if "Windows limit" in r.message]
+
+    def test_warns_for_long_paths(self, tmp_path, caplog):
+        with caplog.at_level(logging.WARNING, logger="dlccore.config.project_config"):
+            ProjectConfig(Task=_LONG_TASK, project_path=tmp_path)
+        assert len(self._path_warnings(caplog)) == 1
+
+    def test_silent_for_short_paths(self, tmp_path, caplog):
+        with caplog.at_level(logging.WARNING, logger="dlccore.config.project_config"):
+            ProjectConfig(Task="t", project_path=tmp_path)
+        assert not self._path_warnings(caplog)
+
+    def test_silent_when_limit_does_not_apply(self, tmp_path, caplog, monkeypatch):
+        monkeypatch.setattr(project_config, "windows_max_path_applies", lambda: False)
+        with caplog.at_level(logging.WARNING, logger="dlccore.config.project_config"):
+            ProjectConfig(Task=_LONG_TASK, project_path=tmp_path)
+        assert not self._path_warnings(caplog)
+
+    def test_silent_for_missing_project_path(self, tmp_path, caplog):
+        with caplog.at_level(logging.WARNING, logger="dlccore.config.project_config"):
+            ProjectConfig(Task=_LONG_TASK, project_path=tmp_path / "missing")
+        assert not self._path_warnings(caplog)
+
+    def test_warns_once_per_project(self, tmp_path, caplog):
+        with caplog.at_level(logging.WARNING, logger="dlccore.config.project_config"):
+            cfg = ProjectConfig(Task=_LONG_TASK, project_path=tmp_path)
+            cfg.pcutoff = 0.5
+            ProjectConfig(Task=_LONG_TASK, project_path=tmp_path)
+        assert len(self._path_warnings(caplog)) == 1
+
+    def test_checks_repaired_project_path(self, tmp_path, caplog):
+        """A stale project_path in a moved project's YAML is skipped; the repaired one is checked."""
+        long_dir = tmp_path / ("d" * 150)
+        long_dir.mkdir()
+        (long_dir / "config.yaml").write_text(f"Task: {'t' * 30}\nproject_path: /stale/path\n")
+        with caplog.at_level(logging.WARNING, logger="dlccore.config.project_config"):
+            ProjectConfig.from_yaml(long_dir / "config.yaml")
+        [record] = self._path_warnings(caplog)
+        assert str(long_dir) in record.message
+
+    @pytest.mark.skipif(os.name == "nt", reason="Off-Windows behaviour")
+    def test_limit_never_applies_off_windows(self):
+        validation.windows_max_path_applies.cache_clear()
+        assert validation.windows_max_path_applies() is False
 
 
 # -----------------------------------------------------------------------------

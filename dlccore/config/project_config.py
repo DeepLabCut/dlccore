@@ -19,6 +19,7 @@ from typing_extensions import Self
 
 from dlccore.config.base_config import DLCVersionedConfig
 from dlccore.config.validation import (
+    WINDOWS_MAX_PATH,
     BodypartPair,
     Fraction,
     NonNegativeInt,
@@ -26,9 +27,15 @@ from dlccore.config.validation import (
     UniqueStrList,
     less_than,
     validate_crop_bounds,
+    windows_max_path_applies,
 )
 
 logger = logging.getLogger(__name__)
+
+# e.g. evaluation-results-pytorch/iteration-0/{Task}Nov17-trainset95shuffle1/
+# DLC_Resnet50_{Task}Nov17shuffle1_snapshot_200-results.csv.
+_PATH_TOO_LONG_RISK_ESTIMATE = 120
+_paths_warned_for_length: set[Path] = set()
 
 
 class ProjectConfig(DLCVersionedConfig):
@@ -302,4 +309,28 @@ class ProjectConfig(DLCVersionedConfig):
         if self.cropping and any(value is None for value in (self.x1, self.x2, self.y1, self.y2)):
             raise ValueError("When cropping is enabled, x1, x2, y1, and y2 must all be set")
         validate_crop_bounds(x1=self.x1, x2=self.x2, y1=self.y1, y2=self.y2)
+        return self
+
+    @model_validator(mode="after")
+    def warn_windows_path_length(self) -> Self:
+        """Warn, once per project, if a write might exceed the Windows path limit.
+
+        Skipped when `project_path` is not an existing directory, typically a stale path in a moved project's
+        config.yaml.
+        Repaired by `_post_yaml_load_updates`, then validation reruns this check.
+        """
+        if not windows_max_path_applies() or not self.project_path.is_dir():
+            return self
+        project_path = self.project_path.absolute()
+        if project_path in _paths_warned_for_length:
+            return self
+        longest = len(str(project_path)) + 2 * len(self.Task) + _PATH_TOO_LONG_RISK_ESTIMATE
+        if longest >= WINDOWS_MAX_PATH:
+            _paths_warned_for_length.add(project_path)
+            logger.warning(
+                f"Paths in the project {project_path} will reach about {longest} characters, over the "
+                f"{WINDOWS_MAX_PATH}-character Windows limit, so writing files such as training datasets is "
+                "likely to fail. Enable long paths in Windows (LongPathsEnabled), move the project closer to "
+                "the drive root, or use a shorter Task name."
+            )
         return self
