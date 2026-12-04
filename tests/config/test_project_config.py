@@ -189,7 +189,7 @@ class TestWindowsPathLengthWarning:
     def limit_applies(self, monkeypatch):
         """Apply the Windows path limit on any platform, with no project warned yet."""
         monkeypatch.setattr(project_config, "windows_max_path_applies", lambda: True)
-        monkeypatch.setattr(project_config, "_projects_warned_for_path_length", set())
+        monkeypatch.setattr(project_config, "_paths_warned_for_length", set())
 
     @staticmethod
     def _path_warnings(caplog) -> list[logging.LogRecord]:
