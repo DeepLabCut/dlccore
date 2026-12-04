@@ -353,7 +353,7 @@ class DLCVersionedConfig(DLCBaseConfig):
     @model_validator(mode="before")
     @classmethod
     def default_config_version(cls, data: Any) -> Any:
-        """Give a listed config type built without ``config_version`` its current version; others keep the default."""
+        """Give a listed config type built without ``config_version`` the current version; otherwise the default."""
         if cls.__name__ not in versioning.CURRENT_CONFIG_VERSIONS:
             return data
         if isinstance(data, ArgsKwargs):

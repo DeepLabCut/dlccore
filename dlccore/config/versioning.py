@@ -24,9 +24,9 @@ from functools import wraps
 
 logger = logging.getLogger(__name__)
 
-# Current schema version of each versioned config type, by class name; the one place these versions are declared.
+# Current schema version for each versioned config type
 # Bump a type's entry when making a breaking change to its structure, and register the migrations to and from it.
-# A type not listed here is at version 0.
+# A type not listed here is at version 0 by default.
 CURRENT_CONFIG_VERSIONS: dict[str, int] = {
     "ProjectConfig": 0,
     "PoseConfig": 0,
