@@ -325,14 +325,15 @@ class DLCVersionedConfig(DLCBaseConfig):
 
     Additional behavior:
 
-    - `migrate_before_validate` upgrades raw dicts to `CURRENT_CONFIG_VERSION`.
+    - `from_dict` migrates raw dicts to the type's version in `versioning.CURRENT_CONFIG_VERSIONS`, which a
+      config built without `config_version` also takes, if its type is listed there.
     - Tracks fields modified after load; `to_yaml` can log changes and mark clean.
     - Patches `__setattr__` once per class to record dirty fields while delegating
       alias warnings to the base `__setattr__`.
     """
 
     config_version: int = Field(
-        default=versioning.CURRENT_CONFIG_VERSION,
+        default=0,
         json_schema_extra={"comment": "Config schema version. Do not edit manually."},
     )
 
@@ -346,12 +347,20 @@ class DLCVersionedConfig(DLCBaseConfig):
 
     @classmethod
     def from_dict(cls, cfg_dict: dict) -> Self:
-        cfg_dict = versioning.migrate_config(
-            cfg_dict,
-            config_type=cls.__name__,
-            target_version=versioning.CURRENT_CONFIG_VERSION,
-        )
+        cfg_dict = versioning.migrate_config(cfg_dict, config_type=cls.__name__)
         return super().from_dict(cfg_dict)
+
+    @model_validator(mode="before")
+    @classmethod
+    def default_config_version(cls, data: Any) -> Any:
+        """Give a listed config type built without ``config_version`` the current version; otherwise the default."""
+        if cls.__name__ not in versioning.CURRENT_CONFIG_VERSIONS:
+            return data
+        if isinstance(data, ArgsKwargs):
+            data = cls._args_kwargs_to_dict(data)
+        if isinstance(data, dict) and "config_version" not in data:
+            return {**data, "config_version": versioning.current_config_version(cls.__name__)}
+        return data
 
     # ------------------------------------------------------------------
     # Serialization

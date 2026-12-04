@@ -24,9 +24,18 @@ from functools import wraps
 
 logger = logging.getLogger(__name__)
 
-# Current configuration schema version
-# Increment this when making breaking changes to the config structure
-CURRENT_CONFIG_VERSION = 0
+# Current schema version for each versioned config type
+# Bump a type's entry when making a breaking change to its structure, and register the migrations to and from it.
+# A type not listed here is at version 0 by default.
+CURRENT_CONFIG_VERSIONS: dict[str, int] = {
+    "ProjectConfig": 0,
+    "PoseConfig": 0,
+}
+
+
+def current_config_version(config_type: str) -> int:
+    """Return the current schema version of ``config_type``, a ``DLCVersionedConfig`` subclass name; 0 if unlisted."""
+    return CURRENT_CONFIG_VERSIONS.get(config_type, 0)
 
 
 # Version registry: maps (config_type, from_version, to_version) -> migration function.
@@ -164,7 +173,7 @@ def get_config_version(config: dict) -> int:
 def migrate_config(
     config: dict,
     config_type: str,
-    target_version: int = CURRENT_CONFIG_VERSION,
+    target_version: int | None = None,
 ) -> dict:
     """Migrate a configuration to the target version.
 
@@ -176,7 +185,7 @@ def migrate_config(
         config: Configuration dictionary to migrate.
         config_type: Class name of the config being migrated (e.g. ``"ProjectConfig"``).
             Only migrations registered for this type are applied.
-        target_version: Target version to migrate to (default: current).
+        target_version: Target version to migrate to; ``None`` for ``config_type``'s current version.
 
     Returns:
         Migrated configuration dictionary.
@@ -185,12 +194,15 @@ def migrate_config(
         ValueError: If migration chain is incomplete or target version is invalid.
     """
     current_version = get_config_version(config)
+    latest_version = current_config_version(config_type)
+    if target_version is None:
+        target_version = latest_version
 
     if current_version == target_version:
         return config
 
-    if target_version > CURRENT_CONFIG_VERSION:
-        raise ValueError(f"Target version {target_version} exceeds current version {CURRENT_CONFIG_VERSION}")
+    if target_version > latest_version:
+        raise ValueError(f"Target version {target_version} exceeds current version {latest_version} of {config_type}")
 
     direction = "upgrade" if target_version > current_version else "downgrade"
     logger.info(

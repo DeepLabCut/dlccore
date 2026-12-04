@@ -16,7 +16,9 @@ from pathlib import Path
 import pytest
 
 from dlccore.config import ProjectConfig, read_config_as_dict
-from dlccore.config.versioning import CURRENT_CONFIG_VERSION
+from dlccore.config.versioning import current_config_version
+
+PROJECT_CONFIG_VERSION = current_config_version("ProjectConfig")
 
 # -----------------------------------------------------------------------------
 # Basic construction / defaults
@@ -26,7 +28,7 @@ from dlccore.config.versioning import CURRENT_CONFIG_VERSION
 class TestProjectConfigDefaults:
     def test_defaults(self):
         cfg = ProjectConfig()
-        assert cfg.config_version == CURRENT_CONFIG_VERSION
+        assert cfg.config_version == PROJECT_CONFIG_VERSION
         assert cfg.engine == "pytorch"
         assert cfg.Task == ""
         assert isinstance(cfg.project_path, Path)
@@ -295,7 +297,7 @@ class TestProjectConfigYamlRoundtrip:
         ProjectConfig(project_path=tmp_path).to_yaml(config_path)
         saved = read_config_as_dict(config_path)
         assert "config_version" in saved
-        assert saved["config_version"] == CURRENT_CONFIG_VERSION
+        assert saved["config_version"] == PROJECT_CONFIG_VERSION
 
 
 # -----------------------------------------------------------------------------
@@ -305,9 +307,9 @@ class TestProjectConfigYamlRoundtrip:
 
 class TestProjectConfigVersioning:
     def test_no_migration_log_for_current_version_yaml(self, tmp_path, caplog):
-        """Loading a config already at CURRENT_CONFIG_VERSION emits no migration INFO log."""
+        """Loading a config already at PROJECT_CONFIG_VERSION emits no migration INFO log."""
         config_path = tmp_path / "config.yaml"
-        config_path.write_text(f"config_version: {CURRENT_CONFIG_VERSION}\nproject_path: {tmp_path}\nengine: pytorch\n")
+        config_path.write_text(f"config_version: {PROJECT_CONFIG_VERSION}\nproject_path: {tmp_path}\nengine: pytorch\n")
         with caplog.at_level(logging.INFO, logger="dlccore.config.versioning"):
             ProjectConfig.from_yaml(config_path)
 
@@ -319,7 +321,7 @@ class TestProjectConfigVersioning:
         config_path = tmp_path / "config.yaml"
         config_path.write_text(f"project_path: {tmp_path}\nengine: pytorch\n")
         cfg = ProjectConfig.from_yaml(config_path)
-        assert cfg.config_version == CURRENT_CONFIG_VERSION
+        assert cfg.config_version == PROJECT_CONFIG_VERSION
 
 
 # -----------------------------------------------------------------------------
@@ -327,7 +329,7 @@ class TestProjectConfigVersioning:
 #
 # Each test here describes a field that is exposed as a read-only property today
 # because promoting it to a real schema field requires bumping
-# CURRENT_CONFIG_VERSION and writing the migration. They are marked strict xfail
+# PROJECT_CONFIG_VERSION and writing the migration. They are marked strict xfail
 # so that the migration landing turns them into failures, as a reminder to drop
 # the property and the marker together.
 # -----------------------------------------------------------------------------

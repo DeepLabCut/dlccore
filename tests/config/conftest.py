@@ -29,10 +29,11 @@ def isolated_migration_registry(monkeypatch):
 
 @pytest.fixture
 def register_toy_migrations(monkeypatch):
-    """Register v98 <-> v99 toy migrations for the given config_type(s)."""
-    monkeypatch.setattr(versioning, "CURRENT_CONFIG_VERSION", _TOY_VERSION_NEW)
+    """Register v98 <-> v99 toy migrations for the given config_type(s), and make v99 their current version."""
 
     def register_pair(config_type: str) -> None:
+        monkeypatch.setitem(versioning.CURRENT_CONFIG_VERSIONS, config_type, _TOY_VERSION_NEW)
+
         @register_migration(_TOY_VERSION_OLD, _TOY_VERSION_NEW, config_type=config_type)
         def up(config: dict) -> dict:
             if _LEGACY_FIELD in config:

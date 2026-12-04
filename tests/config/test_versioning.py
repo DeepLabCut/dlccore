@@ -76,7 +76,7 @@ def test_migrate_config_does_not_mutate_input():
 
 
 def test_migrate_config_target_exceeds_current_raises(monkeypatch):
-    monkeypatch.setattr(versioning, "CURRENT_CONFIG_VERSION", 99)
+    monkeypatch.setitem(versioning.CURRENT_CONFIG_VERSIONS, _TOY_CONFIG_TYPE, 99)
     with pytest.raises(ValueError, match="Target version .* exceeds current"):
         migrate_config({"config_version": 0}, config_type=_TOY_CONFIG_TYPE, target_version=100)
 
@@ -170,7 +170,7 @@ def ToyConfigWithValidField():
 
 def test_config_with_legacy_field_raises_without_migration(monkeypatch, ToyConfigWithValidField):
     """Legacy unknown field raises validation error when no migration is registered."""
-    monkeypatch.setattr(versioning, "CURRENT_CONFIG_VERSION", _TOY_VERSION_OLD)
+    monkeypatch.setitem(versioning.CURRENT_CONFIG_VERSIONS, "ToyConfig", _TOY_VERSION_OLD)
     config_with_legacy_field = {
         "config_version": _TOY_VERSION_OLD,
         "this_fieldname_is_not_in_project_config": "some_value",
@@ -181,7 +181,7 @@ def test_config_with_legacy_field_raises_without_migration(monkeypatch, ToyConfi
 
 def test_config_after_migration_accepts_renamed_field(monkeypatch, ToyConfigWithValidField):
     """Registering a migration renames the legacy field so the model accepts the config."""
-    monkeypatch.setattr(versioning, "CURRENT_CONFIG_VERSION", _TOY_VERSION_NEW)
+    monkeypatch.setitem(versioning.CURRENT_CONFIG_VERSIONS, "ToyConfig", _TOY_VERSION_NEW)
     config_with_legacy_field = {
         "config_version": _TOY_VERSION_OLD,
         "this_fieldname_is_not_in_project_config": "some_value",
@@ -253,8 +253,9 @@ def test_migration_then_alias_on_old_version_with_deprecated_alias(
     assert cfg.toy_new_field == "both_steps"
 
 
-def test_from_dict_runs_migration(_migrate_then_alias_current):
+def test_from_dict_runs_migration(monkeypatch):
     """Legacy dicts loaded via from_dict are migrated before validation."""
+    monkeypatch.setitem(versioning.CURRENT_CONFIG_VERSIONS, "_KwOnlyVersioned", _TOY_VERSION_NEW)
 
     class _KwOnlyVersioned(DLCVersionedConfig):
         config_version: int = _TOY_VERSION_NEW
@@ -349,8 +350,8 @@ def _register_chain_migrations():
 
 @pytest.fixture
 def chain_migrations(monkeypatch):
-    """Register v50↔v53 chain and set CURRENT_CONFIG_VERSION=53."""
-    monkeypatch.setattr(versioning, "CURRENT_CONFIG_VERSION", _V53)
+    """Register v50↔v53 chain and make v53 the chain type's current version."""
+    monkeypatch.setitem(versioning.CURRENT_CONFIG_VERSIONS, _CHAIN_CONFIG_TYPE, _V53)
     _register_chain_migrations()
 
 
@@ -902,7 +903,7 @@ class TestVersionedConfigValidateAssignment:
 
     @pytest.fixture(autouse=True)
     def _default_version(self, monkeypatch):
-        monkeypatch.setattr(versioning, "CURRENT_CONFIG_VERSION", 0)
+        monkeypatch.setitem(versioning.CURRENT_CONFIG_VERSIONS, "ValidatedMigratingConfig", 0)
 
     def test_valid_assignment_takes_effect(self):
         cfg = ValidatedMigratingConfig()
@@ -919,3 +920,47 @@ class TestVersionedConfigValidateAssignment:
         cfg = ValidatedMigratingConfig()
         cfg.count = True  # coerced to 1
         assert cfg.count == 1
+
+
+# -----------------------------------------------------------------------------
+# Per-type current versions
+# -----------------------------------------------------------------------------
+
+
+def test_each_versioned_config_type_has_its_own_current_version(monkeypatch):
+    monkeypatch.setitem(versioning.CURRENT_CONFIG_VERSIONS, "PoseConfig", 3)
+
+    assert versioning.current_config_version("PoseConfig") == 3
+    assert versioning.current_config_version("ProjectConfig") == 0
+
+
+def test_an_unlisted_config_type_is_at_version_zero():
+    assert "NotAVersionedConfig" not in versioning.CURRENT_CONFIG_VERSIONS
+    assert versioning.current_config_version("NotAVersionedConfig") == 0
+
+
+def test_migrate_config_targets_the_current_version_of_its_type(register_toy_migrations):
+    register_toy_migrations("PerTypeToyConfig")
+
+    migrated = migrate_config({"config_version": _TOY_VERSION_OLD, _LEGACY_FIELD: "x"}, config_type="PerTypeToyConfig")
+
+    assert migrated[_NEW_FIELD] == "x"
+    # Control: another type's version is untouched, so the same dict is already current for it.
+    assert migrate_config({"config_version": 0}, config_type="ProjectConfig") == {"config_version": 0}
+
+
+def test_a_listed_config_type_built_without_a_version_takes_its_current_version(monkeypatch):
+    class ListedVersionedConfig(DLCVersionedConfig):
+        name: str = ""
+
+    monkeypatch.setitem(versioning.CURRENT_CONFIG_VERSIONS, "ListedVersionedConfig", 7)
+
+    assert ListedVersionedConfig().config_version == 7
+    assert ListedVersionedConfig(config_version=5).config_version == 5
+
+
+def test_an_unlisted_config_type_keeps_its_own_version_default():
+    class UnlistedVersionedConfig(DLCVersionedConfig):
+        config_version: int = 4
+
+    assert UnlistedVersionedConfig().config_version == 4
