@@ -1,0 +1,230 @@
+# Config schema version. Do not edit manually.
+config_version: 0
+model:
+  backbone:
+    type: HRNetCoAM
+    base_model_name: hrnet_w48
+    pretrained: true
+    freeze_bn_stats: false
+    freeze_bn_weights: false
+    coam_modules:
+    - 2
+    channel_att_only: false
+    att_heads: 1
+    kpt_encoder:
+      type: StackedKeypointEncoder
+      num_joints: 4
+      kernel_size:
+      - 15
+      - 15
+    img_size:
+    - 384
+    - 288
+  heads:
+    bodypart:
+      type: HeatmapHead
+      weight_init: normal
+      predictor:
+        type: HeatmapPredictor
+        apply_sigmoid: false
+        clip_scores: true
+        location_refinement: true
+        locref_std: 7.2801
+      target_generator:
+        type: HeatmapGaussianGenerator
+        num_heatmaps: 4
+        pos_dist_thresh: 17
+        heatmap_mode: KEYPOINT
+        generate_locref: true
+        locref_std: 7.2801
+      criterion:
+        heatmap:
+          type: WeightedMSECriterion
+          weight: 1.0
+        locref:
+          type: WeightedHuberCriterion
+          weight: 0.05
+      heatmap_config:
+        channels:
+        - 48
+        kernel_size: []
+        strides: []
+        final_conv:
+          out_channels: 4
+          kernel_size: 1
+      locref_config:
+        channels:
+        - 48
+        kernel_size: []
+        strides: []
+        final_conv:
+          out_channels: 8
+          kernel_size: 1
+  backbone_output_channels: 48
+  neck:
+  pose_model:
+net_type: ctd_coam_w48_human
+method: ctd
+device: auto
+metadata:
+  project_path: project
+  pose_config_path: pytorch_config.yaml
+  bodyparts:
+  - snout
+  - leftear
+  - rightear
+  - tailbase
+  unique_bodyparts: []
+  individuals:
+  - individual_1
+  with_identity: false
+data:
+  bbox_margin: 5
+  colormode: RGB
+  gen_sampling:
+    keypoint_sigmas:
+    - 0.079
+    - 0.079
+    - 0.072
+    - 0.072
+    - 0.062
+    - 0.062
+    - 0.107
+    - 0.107
+    - 0.087
+    - 0.087
+    - 0.089
+    - 0.089
+    - 0.025
+    - 0.025
+    keypoints_symmetry:
+    - - 0
+      - 1
+    - - 2
+      - 3
+    - - 4
+      - 5
+    - - 6
+      - 7
+    - - 8
+      - 9
+    - - 10
+      - 11
+    jitter_prob: 0.16
+    swap_prob: 0.08
+    inv_prob: 0.03
+    miss_prob: 0.1
+  inference:
+    resize:
+    longest_max_size:
+    hflip:
+    affine:
+    random_bbox_transform:
+    crop_sampling:
+    hist_eq: false
+    motion_blur: false
+    covering:
+    elastic_transform:
+    grayscale:
+    gaussian_noise:
+    auto_padding:
+    normalize_images: true
+    scale_to_unit_range: false
+    top_down_crop:
+      width: 288
+      height: 384
+      crop_with_context: true
+    collate:
+  train:
+    resize:
+    longest_max_size:
+    hflip:
+    affine:
+      p: 0.5
+      rotation: 30
+      scaling:
+      - 1.0
+      - 1.0
+      translation: 0
+    random_bbox_transform:
+    crop_sampling:
+    hist_eq: false
+    motion_blur: true
+    covering:
+    elastic_transform:
+    grayscale:
+    gaussian_noise: 12.75
+    auto_padding:
+    normalize_images: true
+    scale_to_unit_range: false
+    top_down_crop:
+      width: 288
+      height: 384
+      crop_with_context: true
+    collate:
+  loader:
+runner:
+  type: PoseTrainingRunner
+  gpus:
+  device: auto
+  key_metric: test.mAP
+  key_metric_asc: true
+  eval_interval: 10
+  optimizer:
+    type: AdamW
+    params:
+      lr: 0.0001
+  scheduler:
+    type: LRListScheduler
+    params:
+      lr_list:
+      - - 1e-05
+      - - 1e-06
+      milestones:
+      - 160
+      - 190
+  snapshots:
+    max_snapshots: 5
+    save_epochs: 25
+    save_optimizer_state: false
+  snapshot_prefix:
+  load_scheduler_state_dict: true
+  load_weights_only:
+train_settings:
+  batch_size: 8
+  dataloader_workers: 0
+  dataloader_pin_memory: false
+  display_iters: 500
+  epochs: 200
+  seed: 42
+  weight_init:
+inference:
+  multithreading:
+    enabled: true
+    queue_length: 4
+    timeout: 30.0
+  compile:
+    enabled: false
+    backend: inductor
+  autocast:
+    enabled: false
+  conditions:
+    source: shuffle
+    shuffle: 1
+    config:
+    trainset_index: 0
+    modelprefix: ''
+    snapshot:
+    snapshot_index:
+  snapshot:
+  eval:
+    mode: all
+    pcutoff: 0.6
+    comparison_bodyparts: all
+    per_keypoint_evaluation: false
+    force_multi_animal: false
+  output_dir:
+logger:
+with_center_keypoints: false
+detector:
+resume_training_from:
