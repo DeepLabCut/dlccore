@@ -23,7 +23,7 @@ classifiers = [
 dynamic = [ "version" ]
 dependencies = [
   "numpy>=1.22.4",
-  "pydantic>=2.1,<3",
+  "pydantic>=2.12,<3",
   "ruamel-yaml>=0.16",
   "typing-extensions",
 ]
@@ -39,7 +39,16 @@ packages.find.include = [ "dlccore*" ]
 target-version = "py310"
 line-length = 120
 # Temporary: ported from DeepLabCut. Delete when lint is done
-extend-exclude = [ "dlccore/config/*.py", "dlccore/deprecation.py", "tests/config/*.py" ]
+extend-exclude = [
+  "dlccore/config/*.py",
+  "dlccore/deprecation.py",
+  "tests/config/conftest.py",
+  "tests/config/pose/test_ctd_conditions.py",
+  "tests/config/pose/test_logger_config.py",
+  "tests/config/pose/test_runner_config.py",
+  "tests/config/pose/test_train_settings_config.py",
+  "tests/config/test_*.py",
+]
 # Pre-commit passes file names explicitly; without this, the exclusions above are ignored
 force-exclude = true
 format.docstring-code-format = true
