@@ -21,6 +21,8 @@ from dlccore.io.labeled_data.model import (
     KeypointDataFields,
     KeypointIdentifier,
     KeypointIdentifiers,
+    KeypointName,
+    LabeledDataDescriptor,
 )
 
 __all__ = [
@@ -29,4 +31,6 @@ __all__ = [
     "KeypointDataFields",
     "KeypointIdentifier",
     "KeypointIdentifiers",
+    "KeypointName",
+    "LabeledDataDescriptor",
 ]

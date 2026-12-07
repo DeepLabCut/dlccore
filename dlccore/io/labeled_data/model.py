@@ -17,7 +17,7 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from typing import overload
+from typing import NamedTuple, overload
 
 # Keypoint data: always x and y, and a likelihood for models
 # NOTE: 3D support is obviously missing
@@ -192,6 +192,102 @@ class KeypointDataFields:
         """Whether a likelihood accompanies the coordinates."""
 
         return LIKELIHOOD_COORD in self.names
+
+
+class KeypointName(NamedTuple):
+    """One entry of ``LabeledDataDescriptor.keypoints()``.
+
+    ``individual`` is ``None`` for single-animal labels and for unique bodyparts.
+    ``scope`` indicates whether the keypoint belongs to an individual or is a unique bodypart.
+    """
+
+    individual: str | None
+    bodypart: str
+    scope: BodypartScope
+
+
+@dataclass(frozen=True, kw_only=True)
+class LabeledDataDescriptor:
+    """``config.yaml``-style labeled data descriptor.
+
+    Single-animal labels have no individuals, and their bodyparts are the config ``bodyparts``.
+    Multi-animal labels have ``individuals``, every one labeled with a set of shared ``bodyparts``
+    (``multianimalbodyparts``), and may have ``unique_bodyparts`` (``uniquebodyparts``), labeled once per frame and
+    owned by no individual.
+    Compared and hashed by value.
+    For JSON, use ``pydantic.TypeAdapter(LabeledDataDescriptor)``.
+
+    Attributes:
+        scorer: Who or what labeled the data.
+        bodyparts: Bodyparts labeled per individual, or every bodypart for single-animal labels, in order.
+        individuals: In order; empty for single-animal labels.
+        unique_bodyparts: In order; empty unless there are individuals.
+        data_fields: What each keypoint stores.
+    """
+
+    scorer: str
+    bodyparts: tuple[str, ...]
+    individuals: tuple[str, ...] = ()
+    unique_bodyparts: tuple[str, ...] = ()
+    data_fields: KeypointDataFields
+
+    def __post_init__(self) -> None:
+        """Refuse a description that no DeepLabCut labels file can hold.
+
+        Raises:
+            ValueError: If the scorer is empty, a name repeats within a field, a bodypart is also a unique
+                bodypart, unique bodyparts come without individuals, or an individual is named ``"single"``.
+        """
+
+        for name in ("bodyparts", "individuals", "unique_bodyparts"):
+            object.__setattr__(self, name, tuple(getattr(self, name)))
+
+        if not self.scorer:
+            raise ValueError("The scorer is empty; labeled data names who labeled it.")
+        for name in ("bodyparts", "individuals", "unique_bodyparts"):
+            values: tuple[str, ...] = getattr(self, name)
+            repeated = next((value for value, n in Counter(values).items() if n > 1), None)
+            if repeated is not None:
+                raise ValueError(f"{name} lists {repeated!r} {values.count(repeated)} times; each name appears once.")
+        both = next((bodypart for bodypart in self.bodyparts if bodypart in self.unique_bodyparts), None)
+        if both is not None:
+            raise ValueError(f"{both!r} is both a bodypart and a unique bodypart; it can only be one.")
+        if self.unique_bodyparts and not self.individuals:
+            raise ValueError(
+                f"Unique bodyparts {self.unique_bodyparts} without individuals; single-animal labels list every "
+                "bodypart in bodyparts."
+            )
+        if UNIQUE_BODYPARTS_INDIVIDUAL in self.individuals:
+            raise ValueError(
+                f"{UNIQUE_BODYPARTS_INDIVIDUAL!r} cannot name an individual; DeepLabCut's wide format uses it for "
+                "unique bodyparts, which are listed in unique_bodyparts."
+            )
+
+    @property
+    def multi_animal(self) -> bool:
+        """Whether the labels name individuals."""
+
+        return bool(self.individuals)
+
+    def keypoints(self) -> tuple[KeypointName, ...]:
+        """Every keypoint, in the canonical order of tables and arrays.
+
+        For multi-animal labels, each individual's bodyparts, then the unique bodyparts.
+        For single-animal labels, the bodyparts directly.
+        e.g. individuals ``mouse1, mouse2``, bodyparts ``nose, tail``, unique ``led``:
+        ``(mouse1, nose), (mouse1, tail), (mouse2, nose), (mouse2, tail), (None, led)``.
+        """
+
+        if not self.multi_animal:
+            return tuple(KeypointName(None, bodypart, BodypartScope.INDIVIDUAL) for bodypart in self.bodyparts)
+        return (
+            *(
+                KeypointName(individual, bodypart, BodypartScope.INDIVIDUAL)
+                for individual in self.individuals
+                for bodypart in self.bodyparts
+            ),
+            *(KeypointName(None, bodypart, BodypartScope.UNIQUE) for bodypart in self.unique_bodyparts),
+        )
 
 
 def _unique_in_order(values: Iterable[str]) -> tuple[str, ...]:
