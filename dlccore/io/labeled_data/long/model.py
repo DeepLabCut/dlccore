@@ -16,19 +16,19 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Literal
 
+import numpy as np
 import pandas as pd
 
-from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifier, KeypointIdentifiers
-from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, FramePath, KeypointDataFields
+from dlccore.io.labeled_data.model import FramePath, KeypointName, LabeledDataDescriptor
 
 if TYPE_CHECKING:
     from dlccore.io.labeled_data.arrays.from_long import LabeledDataArrays
 
 FRAME_COLUMNS = ("folder", "dataset", "image")
-SINGLE_ANIMAL_KEYPOINT_COLUMNS = ("scorer", "bodypart")
-MULTI_ANIMAL_KEYPOINT_COLUMNS = ("scorer", "individual", "bodypart")
+SINGLE_ANIMAL_KEYPOINT_COLUMNS = ("bodypart",)
+MULTI_ANIMAL_KEYPOINT_COLUMNS = ("individual", "bodypart")
 ORDER_COLUMNS = ("frame_index", "keypoint_index")
 
 # 0.x carries no compatibility promise.
@@ -40,8 +40,8 @@ LABELED_DATA_LONG_VERSION: LabeledDataLongVersion = "0.0"
 class LabeledData:
     """Every keypoint in every frame, one row each: dense, NaN where unlabeled, frozen.
 
-    Stores its keypoints separately from the table, so labels with no frames keep their header's keypoints.
-    When the table has rows, each frame lists exactly these keypoints, labeled or not, in the same order.
+    Stores its descriptor separately from the table, so labels with no frames keep their header's keypoints.
+    When the table has rows, each frame lists exactly ``descriptor.keypoints()``, labeled or not, in that order.
     Construction rejects a table with wrong columns, wrong dtypes or inconsistent keypoints, but never checks the
     coordinate values themselves: NaN (unlabeled) and infinite values are kept as given.
     Every method returns a new object, and the table itself is private.
@@ -53,54 +53,50 @@ class LabeledData:
     """
 
     _df: pd.DataFrame = field(repr=False)
-    _identifiers: KeypointIdentifiers | None = None
+    _descriptor: LabeledDataDescriptor
 
     def __post_init__(self) -> None:
-        """Check the table against the contract, keeping a copy in frame then keypoint order, and its identifiers.
+        """Check the table against the contract and the descriptor, keeping a copy in frame then keypoint order.
 
         Raises:
-            ValueError: on the first broken rule: columns, dtypes, density, or identities; or identifiers that are
-                missing for a table with no rows, or that disagree with the rows.
+            ValueError: on the first broken rule: columns, dtypes, density, or keypoints that disagree with the
+                descriptor.
         """
 
-        checked = _checked(self._df)
-        object.__setattr__(self, "_df", checked)
-        object.__setattr__(self, "_identifiers", _checked_identifiers(checked, self._identifiers))
+        object.__setattr__(self, "_df", _checked(self._df, self._descriptor))
 
     @classmethod
-    def from_long_df(cls, df: pd.DataFrame, *, identifiers: KeypointIdentifiers | None = None) -> LabeledData:
+    def from_long_df(cls, df: pd.DataFrame, *, descriptor: LabeledDataDescriptor) -> LabeledData:
         """Wrap a long table holding the contract.
 
-        The data fields are always the table's value columns, so only the identifiers can be given.
+        The table names no scorer, so the descriptor is always given; the rows are checked against it.
 
         Args:
-            df: One row per frame and keypoint, in either schema; any column and row order.
-            identifiers: The table's keypoint identifiers. Required when ``df`` has no rows, which cannot name them;
-                otherwise checked against the rows. Code that selects frames passes them, so selecting none keeps
-                them.
+            df: One row per frame and keypoint, in the descriptor's schema; any column and row order.
+            descriptor: The labels' identity and data fields. Row keypoints must be ``descriptor.keypoints()``,
+                ``keypoint_index`` giving the position.
 
         Raises:
-            ValueError: on the first broken rule: columns, dtypes, density, or identities; if ``df`` has no rows
-                and ``identifiers`` is not given; or if ``identifiers`` disagrees with ``df``.
+            ValueError: on the first broken rule: columns, dtypes, density, or keypoints that disagree with
+                ``descriptor``.
         """
 
-        return cls(df, identifiers)
+        return cls(df, descriptor)
 
     @classmethod
-    def without_frames(cls, identifiers: KeypointIdentifiers, data_fields: KeypointDataFields) -> LabeledData:
+    def without_frames(cls, descriptor: LabeledDataDescriptor) -> LabeledData:
         """Labels with these keypoints and no frames, as a labels file holding only its header.
 
         Args:
-            identifiers: The keypoints' identifiers.
-            data_fields: What each keypoint stores; with no table, nothing else can say.
+            descriptor: The labels' identity and data fields.
         """
 
-        identities = MULTI_ANIMAL_KEYPOINT_COLUMNS if identifiers.multi_animal else SINGLE_ANIMAL_KEYPOINT_COLUMNS
+        identities = MULTI_ANIMAL_KEYPOINT_COLUMNS if descriptor.multi_animal else SINGLE_ANIMAL_KEYPOINT_COLUMNS
         empty = {name: pd.Categorical([], categories=pd.Index([], dtype=object)) for name in FRAME_COLUMNS + identities}
-        empty |= {name: pd.Series([], dtype="float64") for name in data_fields.names}
+        empty |= {name: pd.Series([], dtype="float64") for name in descriptor.data_fields.names}
         empty |= {name: pd.Series([], dtype="int64") for name in ORDER_COLUMNS}
 
-        return cls(pd.DataFrame(empty), identifiers)
+        return cls(pd.DataFrame(empty), descriptor)
 
     @classmethod
     def from_wide_df(cls, df: pd.DataFrame) -> LabeledData:
@@ -118,16 +114,10 @@ class LabeledData:
         return wide_df_to_long(df)
 
     @property
-    def identifiers(self) -> KeypointIdentifiers:
-        """The keypoints' identifiers, in order, also for labels with no frames; ``to_arrays().identifiers``."""
+    def descriptor(self) -> LabeledDataDescriptor:
+        """Scorer, keypoints and data fields, also for labels with no frames; ``to_arrays().descriptor``."""
 
-        return cast("KeypointIdentifiers", self._identifiers)
-
-    @property
-    def data_fields(self) -> KeypointDataFields:
-        """What each keypoint stores: the table's value columns, also for labels with no frames."""
-
-        return KeypointDataFields.make_2d(with_likelihood=LIKELIHOOD_COORD in self._df.columns)
+        return self._descriptor
 
     @property
     def frames(self) -> tuple[FramePath, ...]:
@@ -137,7 +127,7 @@ class LabeledData:
         return tuple(zip(*(starts[name].astype(str) for name in FRAME_COLUMNS), strict=True))
 
     def select(self, *, frame_positions: Sequence[int]) -> LabeledData:
-        """Labels for the selected frames in the order requested. Identifiers and data fields are unchanged.
+        """Labels for the selected frames in the order requested. The descriptor is unchanged.
 
         Args:
             frame_positions: Requested positions in ``frames``, each at most once.
@@ -156,7 +146,7 @@ class LabeledData:
         renumbered = pd.Series(range(len(positions)), index=positions, dtype="int64")
         df = self._df[self._df["frame_index"].isin(positions)].copy()
         df["frame_index"] = df["frame_index"].map(renumbered).astype("int64")
-        return LabeledData.from_long_df(df, identifiers=self.identifiers)
+        return LabeledData.from_long_df(df, descriptor=self.descriptor)
 
     def to_arrays(self) -> LabeledDataArrays:
         from dlccore.io.labeled_data.arrays.from_long import long_to_arrays
@@ -169,7 +159,12 @@ class LabeledData:
         return long_to_wide(self)
 
     def to_long_df(self) -> pd.DataFrame:
-        """A copy of the table, rows ordered by frame then keypoint."""
+        """A copy of the table, rows ordered by frame then keypoint.
+
+        The table names no scorer: the scorer and the rest of the identity are in ``descriptor``, so keep it beside
+        an exported table. In a multi-animal table, ``individual`` is missing exactly at the unique bodyparts
+        (``unique_bodypart_rows``); a missing entry reads back as ``nan``, not ``None``.
+        """
         return self._df.copy()
 
 
@@ -179,33 +174,30 @@ def identity_columns(df: pd.DataFrame) -> tuple[str, ...]:
     return MULTI_ANIMAL_KEYPOINT_COLUMNS if "individual" in df.columns else SINGLE_ANIMAL_KEYPOINT_COLUMNS
 
 
-def identity_values(identifiers: Sequence[KeypointIdentifier], *, multi_animal: bool) -> dict[str, list[str | None]]:
-    """The identity columns of ``identifiers``, one value per keypoint: the only place attributes become columns."""
+def unique_bodypart_rows(df: pd.DataFrame) -> pd.Series:
+    """Whether each row holds a unique bodypart: its ``individual`` is missing. All ``False`` for single-animal."""
+
+    if "individual" not in df.columns:
+        return pd.Series(False, index=df.index)
+    return df["individual"].isna()
+
+
+def identity_values(keypoints: Sequence[KeypointName], *, multi_animal: bool) -> dict[str, list[str | None]]:
+    """The identity columns of ``keypoints``, one value per keypoint: the only place attributes become columns."""
 
     values = {
-        "scorer": [k.scorer for k in identifiers],
-        "individual": [k.individual for k in identifiers],
-        "bodypart": [k.bodypart for k in identifiers],
+        "individual": [k.individual for k in keypoints],
+        "bodypart": [k.bodypart for k in keypoints],
     }
     columns = MULTI_ANIMAL_KEYPOINT_COLUMNS if multi_animal else SINGLE_ANIMAL_KEYPOINT_COLUMNS
     return {name: values[name] for name in columns}
 
 
-def identifiers_of(identities: pd.DataFrame) -> tuple[KeypointIdentifier, ...]:
-    """One ``KeypointIdentifier`` per row of a table holding the identity columns, in row order."""
-
-    columns = {name: identities[name].astype(str).tolist() for name in identity_columns(identities)}
-    individuals = columns.get("individual", [None] * len(identities))
-    return tuple(
-        KeypointIdentifier(scorer=s, individual=i, bodypart=b)
-        for s, i, b in zip(columns["scorer"], individuals, columns["bodypart"], strict=True)
-    )
-
-
-def _checked(df: pd.DataFrame) -> pd.DataFrame:
-    keypoint_columns = identity_columns(df)
+def _checked(df: pd.DataFrame, descriptor: LabeledDataDescriptor) -> pd.DataFrame:
+    keypoints = descriptor.keypoints()
+    keypoint_columns = MULTI_ANIMAL_KEYPOINT_COLUMNS if descriptor.multi_animal else SINGLE_ANIMAL_KEYPOINT_COLUMNS
     text_columns = FRAME_COLUMNS + keypoint_columns
-    value_columns = KeypointDataFields.make_2d(with_likelihood=LIKELIHOOD_COORD in df.columns).names
+    value_columns = descriptor.data_fields.names
     expected = text_columns + value_columns + ORDER_COLUMNS
 
     if sorted(df.columns) != sorted(expected):
@@ -215,7 +207,8 @@ def _checked(df: pd.DataFrame) -> pd.DataFrame:
         dtype = df[column].dtype
         if not isinstance(dtype, pd.CategoricalDtype) or not all(isinstance(c, str) for c in dtype.categories):
             raise ValueError(f"Column {column!r} is {dtype}; it must be categorical with text categories.")
-        if df[column].isna().any():
+        # A missing individual marks a unique bodypart; whether it is one is checked against the descriptor below.
+        if column != "individual" and df[column].isna().any():
             row = df.index[df[column].isna()][0]
             raise ValueError(f"Column {column!r} is missing at row {row}; every row names its frame and keypoint.")
     for column in value_columns:
@@ -225,20 +218,15 @@ def _checked(df: pd.DataFrame) -> pd.DataFrame:
         if df[column].dtype != "int64":
             raise ValueError(f"Column {column!r} is {df[column].dtype}; it must be int64.")
     checked = df[list(expected)].sort_values(list(ORDER_COLUMNS)).reset_index(drop=True)
-    _check_dense(checked)
+    _check_dense(checked, n_keypoints=len(keypoints))
 
-    for index, identity in (("frame_index", FRAME_COLUMNS), ("keypoint_index", keypoint_columns)):
-        disagreeing = checked.groupby(index, observed=True)[list(identity)].nunique() > 1
-        if disagreeing.any(axis=None):
-            value = disagreeing.any(axis=1).idxmax()
-            columns = list(disagreeing.columns[disagreeing.loc[value]])
-            raise ValueError(f"Rows with {index} {int(value)} disagree on {columns}.")
+    disagreeing = checked.groupby("frame_index", observed=True)[list(FRAME_COLUMNS)].nunique() > 1
+    if disagreeing.any(axis=None):
+        value = disagreeing.any(axis=1).idxmax()
+        columns = list(disagreeing.columns[disagreeing.loc[value]])
+        raise ValueError(f"Rows with frame_index {int(value)} disagree on {columns}.")
 
-    keypoints = checked.drop_duplicates("keypoint_index")
-    repeated = keypoints[keypoints.duplicated(list(keypoint_columns), keep=False)]
-    if not repeated.empty:
-        groups = repeated.groupby(list(keypoint_columns), observed=True)["keypoint_index"].apply(list)
-        raise ValueError(f"keypoint_index values {groups.iloc[0]} all name the keypoint {groups.index[0]}.")
+    _check_keypoints(checked, keypoints, keypoint_columns)
 
     # One representation per dataset: only the categories in use, in sorted order.
     for column in text_columns:
@@ -248,43 +236,25 @@ def _checked(df: pd.DataFrame) -> pd.DataFrame:
     return checked
 
 
-def _checked_identifiers(df: pd.DataFrame, given: KeypointIdentifiers | None) -> KeypointIdentifiers:
-    """Return the identifiers of a checked table: ``given`` if it agrees with the rows, else those the rows name.
+def _check_keypoints(df: pd.DataFrame, keypoints: Sequence[KeypointName], columns: Sequence[str]) -> None:
+    """Raise naming the first row whose keypoint is not ``keypoints[keypoint_index]``."""
 
-    Raises:
-        ValueError: If ``df`` has no rows and nothing is given, or ``given`` disagrees with the table on its keypoints,
-            their order or individuals.
-    """
-
-    multi_animal = identity_columns(df) == MULTI_ANIMAL_KEYPOINT_COLUMNS
-
-    if given is None:
-        if df.empty:
-            raise ValueError("The table has no rows, so it cannot name its keypoints; pass them as identifiers.")
-        return KeypointIdentifiers(identifiers_of(df.iloc[: df["keypoint_index"].nunique()]))
-
-    if given and given.multi_animal is not multi_animal:
-        raise ValueError(
-            f"The identifiers {'name' if given.multi_animal else 'do not name'} individuals; "
-            f"the table {'has' if multi_animal else 'has no'} individual column."
-        )
-    if not df.empty:
-        named = identifiers_of(df.iloc[: df["keypoint_index"].nunique()])
-        if named != given.identifiers:
-            first = next((i for i, (a, b) in enumerate(zip(named, given.identifiers, strict=False)) if a != b), None)
-            detail = (
-                f"{len(named)} keypoints in the table, {len(given)} given"
-                if first is None
-                else f"keypoint_index {first} is {named[first]} in the table, {given[first]} given"
+    positions = df["keypoint_index"].to_numpy()
+    for column in columns:
+        expected = np.array([getattr(k, column) for k in keypoints], dtype=object)[positions]
+        actual = df[column].astype(object).where(df[column].notna(), None).to_numpy()
+        if wrong := np.flatnonzero(actual != expected).tolist():
+            row = wrong[0]
+            raise ValueError(
+                f"Row {row} has {column} {actual[row]!r}; keypoint_index {positions[row]} is "
+                f"{keypoints[positions[row]]} in the descriptor."
             )
-            raise ValueError(f"The identifiers disagree with the table: {detail}.")
-    return given
 
 
-def _check_dense(df: pd.DataFrame) -> None:
+def _check_dense(df: pd.DataFrame, *, n_keypoints: int) -> None:
     """Raise naming the first repeated, missing or out-of-range (frame_index, keypoint_index) pair, if any."""
 
-    n_frames, n_keypoints = df["frame_index"].nunique(), df["keypoint_index"].nunique()
+    n_frames = df["frame_index"].nunique()
     dense = pd.MultiIndex.from_product([range(n_frames), range(n_keypoints)], names=list(ORDER_COLUMNS))
     actual = pd.MultiIndex.from_frame(df[list(ORDER_COLUMNS)])
 

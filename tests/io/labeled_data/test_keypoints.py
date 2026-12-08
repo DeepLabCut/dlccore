@@ -9,7 +9,7 @@
 # Licensed under GNU Lesser General Public License v3.0
 #
 
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, fields
 
 import pytest
 from pydantic import TypeAdapter, ValidationError
@@ -22,6 +22,10 @@ MULTI = (
     *(KeypointIdentifier("Sc", individual, bodypart) for individual in ("a", "b") for bodypart in ("nose", "tail")),
     KeypointIdentifier("Sc", "single", "corner"),
 )
+
+
+def test_a_keypoint_is_named_by_scorer_individual_and_bodypart_only() -> None:
+    assert [field.name for field in fields(KeypointIdentifier)] == ["scorer", "individual", "bodypart"]
 
 
 def test_keypoints_are_a_sequence_in_array_order() -> None:

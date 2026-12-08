@@ -26,7 +26,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import overload
 
-from dlccore.io.labeled_data.model import UNIQUE_BODYPARTS_INDIVIDUAL, BodypartScope
+from dlccore.io.labeled_data.model import UNIQUE_BODYPARTS_INDIVIDUAL, BodypartScope, KeypointName
 
 
 @dataclass(frozen=True)
@@ -54,19 +54,14 @@ class KeypointIdentifier:
 
 @dataclass(frozen=True)
 class KeypointIdentifiers(Sequence[KeypointIdentifier]):
-    """The identifiers of labeled data's keypoints, in keypoint order.
+    """The identifiers of a wide header's keypoints, in stored column order.
 
-    Available as ``identifiers`` on:
+    ``descriptor_of`` (``_wide.header``) reads ``individuals``, ``bodyparts`` and ``unique_bodyparts`` from it to
+    build the header's ``LabeledDataDescriptor``.
+    Outside ``_wide``, keypoints are described by that descriptor
+    (``LabeledData.descriptor``, ``LabeledDataArrays.descriptor``), not by this type.
 
-    - ``LabeledDataFile``: read from the header; equal to the model's when the model can be built.
-      For inspecting a file without building the model, or a file with no frames.
-    - ``LabeledData``: available after construction (``from_wide_df``, ``from_long_df``, ``without_frames``).
-    - ``LabeledDataArrays``: the model's. Column ``k`` of each array is keypoint ``k``, so the arrays can be used
-      without the model.
-
-    Pass it along with arrays that leave ``LabeledDataArrays``, such as tensors in a training dataset.
-    Selecting frames, train/test splits or batches leaves it unchanged, since only frames are removed.
-    Compared and hashed by value. For JSON, use ``pydantic.TypeAdapter(KeypointIdentifiers)``.
+    Compared and hashed by value.
 
     Attributes:
         identifiers: In keypoint order.
@@ -137,6 +132,12 @@ class KeypointIdentifiers(Sequence[KeypointIdentifier]):
     @property
     def _per_individual(self) -> tuple[KeypointIdentifier, ...]:
         return tuple(k for k in self.identifiers if k.scope is BodypartScope.INDIVIDUAL)
+
+
+def wide_individual(keypoint: KeypointName) -> str | None:
+    """The individual a wide header stores ``keypoint`` under: ``"single"`` for a unique bodypart."""
+
+    return UNIQUE_BODYPARTS_INDIVIDUAL if keypoint.scope is BodypartScope.UNIQUE else keypoint.individual
 
 
 def _unique_in_order(values: Iterable[str]) -> tuple[str, ...]:

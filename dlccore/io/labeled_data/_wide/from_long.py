@@ -16,7 +16,8 @@ from __future__ import annotations
 import pandas as pd
 
 from dlccore.io.labeled_data._wide.header import MULTI_ANIMAL_LEVELS, SINGLE_ANIMAL_LEVELS
-from dlccore.io.labeled_data.long.model import FRAME_COLUMNS, LabeledData, identity_values
+from dlccore.io.labeled_data._wide.identifiers import wide_individual
+from dlccore.io.labeled_data.long.model import FRAME_COLUMNS, LabeledData
 
 
 def long_to_wide(labels: LabeledData) -> pd.DataFrame:
@@ -31,25 +32,25 @@ def long_to_wide(labels: LabeledData) -> pd.DataFrame:
     """
 
     long = labels.to_long_df()
-    identifiers = labels.identifiers
-    coords = labels.data_fields.names
-    n_frames, n_keypoints = long["frame_index"].nunique(), len(identifiers)
+    descriptor = labels.descriptor
+    keypoints = descriptor.keypoints()
+    coords = descriptor.data_fields.names
+    n_frames, n_keypoints = long["frame_index"].nunique(), len(keypoints)
 
     # The long table has one row per (frame, keypoint), all of a frame's keypoints together, in the same order for
     # every frame.
     frames = long.iloc[::n_keypoints] if n_keypoints else long.iloc[:0]
 
-    # The column header is built from the keypoints, not from the rows; labels with no frames
-    # are written as a header-only file.
+    # The column header is built from the descriptor, not from the rows; labels with no frames
+    # are written as a header-only file. Unique bodyparts go back under "single".
+    levels = [
+        [descriptor.scorer] * n_keypoints,
+        *([[wide_individual(k) for k in keypoints]] if descriptor.multi_animal else []),
+        [k.bodypart for k in keypoints],
+    ]
     columns = pd.MultiIndex.from_arrays(
-        [
-            *(
-                pd.Index(values).repeat(len(coords))
-                for values in identity_values(identifiers, multi_animal=identifiers.multi_animal).values()
-            ),
-            list(coords) * n_keypoints,
-        ],
-        names=MULTI_ANIMAL_LEVELS if identifiers.multi_animal else SINGLE_ANIMAL_LEVELS,
+        [*(pd.Index(values).repeat(len(coords)) for values in levels), list(coords) * n_keypoints],
+        names=MULTI_ANIMAL_LEVELS if descriptor.multi_animal else SINGLE_ANIMAL_LEVELS,
     )
     index = pd.MultiIndex.from_arrays([frames[name].astype(str).to_numpy() for name in FRAME_COLUMNS])
     values = long[list(coords)].to_numpy().reshape(n_frames, n_keypoints * len(coords))

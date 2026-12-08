@@ -51,9 +51,8 @@ def test_the_public_surface_is_pinned() -> None:
     assert public == {
         "from_long_df",
         "from_wide_df",
-        "data_fields",
+        "descriptor",
         "frames",
-        "identifiers",
         "select",
         "to_arrays",
         "to_long_df",

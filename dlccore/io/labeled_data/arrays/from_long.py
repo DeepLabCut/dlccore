@@ -18,8 +18,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifiers
-from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS, FramePath, KeypointDataFields
+from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS, FramePath, LabeledDataDescriptor
 
 if TYPE_CHECKING:
     from dlccore.io.labeled_data.long.model import LabeledData
@@ -36,15 +35,14 @@ class LabeledDataArrays:
 
     Attributes:
         frames: The frames, in frame order.
-        identifiers: The keypoints' identifiers, in keypoint order.
-        data_fields: What each keypoint stores; says whether ``likelihood`` is present.
+        descriptor: Scorer, keypoints and data fields. Column ``k`` of each array is ``descriptor.keypoints()[k]``;
+            ``descriptor.data_fields`` says whether ``likelihood`` is present.
         xy: Shape ``(frames, keypoints, 2)``; values as stored, NaN where missing.
         likelihood: Shape ``(frames, keypoints)``, NaN where missing; ``None`` when the labels store none.
     """
 
     frames: tuple[FramePath, ...]
-    identifiers: KeypointIdentifiers
-    data_fields: KeypointDataFields
+    descriptor: LabeledDataDescriptor
     xy: np.ndarray
     likelihood: np.ndarray | None
 
@@ -53,16 +51,17 @@ class LabeledDataArrays:
 
         Raises:
             ValueError: If ``xy`` is not ``(frames, keypoints, 2)``, ``likelihood`` not ``(frames, keypoints)``, or
-                ``likelihood`` is present when ``data_fields`` says it is not, or the reverse.
+                ``likelihood`` is present when ``descriptor.data_fields`` says it is not, or the reverse.
         """
 
-        if (self.likelihood is not None) != self.data_fields.has_likelihood:
+        has_likelihood = self.descriptor.data_fields.has_likelihood
+        if (self.likelihood is not None) != has_likelihood:
             raise ValueError(
                 f"likelihood is {'present' if self.likelihood is not None else 'absent'}; "
-                f"data_fields.has_likelihood is {self.data_fields.has_likelihood}."
+                f"descriptor.data_fields.has_likelihood is {has_likelihood}."
             )
 
-        shape = (len(self.frames), len(self.identifiers))
+        shape = (len(self.frames), len(self.descriptor.keypoints()))
         if self.xy.shape != (*shape, 2):
             raise ValueError(
                 f"xy has shape {self.xy.shape}; {shape[0]} frames and {shape[1]} keypoints need {(*shape, 2)}."
@@ -88,8 +87,8 @@ def long_to_arrays(labels: LabeledData) -> LabeledDataArrays:
     """
 
     long = labels.to_long_df()
-    identifiers, data_fields = labels.identifiers, labels.data_fields
-    n_frames, n_keypoints = long["frame_index"].nunique(), len(identifiers)
+    descriptor = labels.descriptor
+    n_frames, n_keypoints = long["frame_index"].nunique(), len(descriptor.keypoints())
 
     frames = labels.frames
 
@@ -97,11 +96,9 @@ def long_to_arrays(labels: LabeledData) -> LabeledDataArrays:
         return long[coordinate].to_numpy(dtype=float, copy=True).reshape(n_frames, n_keypoints)
 
     xy = np.stack([values(coordinate) for coordinate in POSITION_COORDS], axis=-1)
-    likelihood = values(LIKELIHOOD_COORD) if data_fields.has_likelihood else None
+    likelihood = values(LIKELIHOOD_COORD) if descriptor.data_fields.has_likelihood else None
 
-    return LabeledDataArrays(
-        frames, identifiers, data_fields, _read_only(xy), None if likelihood is None else _read_only(likelihood)
-    )
+    return LabeledDataArrays(frames, descriptor, _read_only(xy), None if likelihood is None else _read_only(likelihood))
 
 
 def _read_only(array: np.ndarray) -> np.ndarray:
