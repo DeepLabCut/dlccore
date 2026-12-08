@@ -58,4 +58,7 @@ def test_the_public_surface_is_pinned() -> None:
         "LabeledDataArrays",
         "LabeledDataDescriptor",
         "WideHeader",
+        "LabeledDataFile",
+        "read_labeled_data",
+        "write_labeled_data",
     }

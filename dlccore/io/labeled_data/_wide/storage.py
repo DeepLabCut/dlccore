@@ -27,9 +27,10 @@ import pandas as pd
 from dlccore.io.errors import FileChangedError
 from dlccore.io.file_stat import FileStat
 from dlccore.io.labeled_data._wide.header import LabeledDataHeader, LabeledDataHeaderShape
+from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifier
 from dlccore.io.labeled_data._wide.row_index import LabeledDataRowIndex, RowIndexShape, frame_part_as_text
 from dlccore.io.labeled_data._wide.table import LabeledDataRead, classify_labeled_data_read
-from dlccore.io.labeled_data.model import FramePath, KeypointIdentifier
+from dlccore.io.labeled_data.model import FramePath
 from dlccore.io.stamp import WriterStamp
 from dlccore.io.suffixes import (
     CSV_SUFFIX,
