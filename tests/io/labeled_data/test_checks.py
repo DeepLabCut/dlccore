@@ -10,12 +10,13 @@
 #
 
 import importlib
+from collections.abc import Callable
 from pathlib import Path, PurePath
 
 import pandas as pd
 import pytest
 
-from dlccore.io.labeled_data import LabeledData
+from dlccore.io.labeled_data import BodypartScope, KeypointName, LabeledData
 from dlccore.io.labeled_data._checks.file import (
     frame_absorbed_into_index_names,
     frames_of_other_depth,
@@ -24,15 +25,14 @@ from dlccore.io.labeled_data._checks.file import (
     header_is_unrecognised,
     keypoints_missing_likelihood,
     keypoints_with_unrecognised_coords,
+    missing_keypoints,
     non_numeric_columns,
     row_index_is_unrecognised,
+    several_scorers,
     unread_h5_keys,
 )
-from dlccore.io.labeled_data._checks.model import (
-    keypoints_with_empty_individual,
-    likelihood_in_human_labels,
-    missing_keypoints,
-)
+from dlccore.io.labeled_data._checks.model import keypoints_with_empty_individual, likelihood_in_human_labels
+from dlccore.io.labeled_data._wide.descriptor import descriptor_of
 from dlccore.io.labeled_data._wide.h5 import H5KeySelectionOutcome, select_h5_key
 from dlccore.io.labeled_data._wide.header import LabeledDataHeader, classify_labeled_data_header
 from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifier
@@ -75,16 +75,21 @@ def test_a_likelihood_elsewhere_or_human_labels_without_one_is_not_found(labels:
     assert not likelihood_in_human_labels(labels, PurePath(name))
 
 
-def test_an_individual_lacking_a_bodypart_another_has_is_found() -> None:
-    labels = _labels([("Sc", "mouse1", "nose"), ("Sc", "mouse1", "tail"), ("Sc", "mouse2", "nose")])
+def _header_of(keypoints: list[tuple[str, ...]], coords: tuple[str, ...] = ("x", "y")) -> LabeledDataHeader:
+    names = MULTI_ANIMAL_LEVELS if len(keypoints[0]) == 3 else SINGLE_ANIMAL_LEVELS
+    return classify_labeled_data_header(names, [(*k, c) for k in keypoints for c in coords])
 
-    assert missing_keypoints(labels) == (_individual("Sc", "mouse2", "tail"),)
+
+def test_an_individual_lacking_a_bodypart_another_has_is_found() -> None:
+    header = _header_of([("Sc", "mouse1", "nose"), ("Sc", "mouse1", "tail"), ("Sc", "mouse2", "nose")])
+
+    assert missing_keypoints(header) == (_individual("Sc", "mouse2", "tail"),)
 
 
 def test_missing_keypoints_come_in_individual_then_bodypart_order() -> None:
-    labels = _labels([("Sc", "mouse1", "tail"), ("Sc", "mouse2", "nose"), ("Sc", "mouse3", "ear")])
+    header = _header_of([("Sc", "mouse1", "tail"), ("Sc", "mouse2", "nose"), ("Sc", "mouse3", "ear")])
 
-    assert missing_keypoints(labels) == (
+    assert missing_keypoints(header) == (
         _individual("Sc", "mouse1", "nose"),
         _individual("Sc", "mouse1", "ear"),
         _individual("Sc", "mouse2", "tail"),
@@ -107,7 +112,53 @@ def test_missing_keypoints_come_in_individual_then_bodypart_order() -> None:
 def test_no_keypoint_is_missing_where_every_individual_has_its_scorers_bodyparts(
     keypoints: list[tuple[str, ...]],
 ) -> None:
-    assert missing_keypoints(_labels(keypoints)) == ()
+    assert missing_keypoints(_header_of(keypoints)) == ()
+
+
+def test_several_scorers_are_found_in_order_of_first_appearance() -> None:
+    header = _header_of([("Sc2", "mouse1", "nose"), ("Sc1", "mouse1", "tail"), ("Sc2", "mouse2", "nose")])
+
+    assert several_scorers(header) == ("Sc2", "Sc1")
+
+
+@pytest.mark.parametrize(
+    "keypoints",
+    [[("Sc", "mouse1", "nose"), ("Sc", "mouse2", "nose")], [("Sc", "nose"), ("Sc", "tail")]],
+    ids=["multi_animal", "single_animal"],
+)
+def test_one_scorer_is_not_found(keypoints: list[tuple[str, ...]]) -> None:
+    assert several_scorers(_header_of(keypoints)) == ()
+
+
+@pytest.mark.parametrize(
+    ("check", "keypoints", "coords"),
+    [
+        (several_scorers, [("Sc1", "mouse1", "nose"), ("Sc2", "mouse1", "tail")], ("x", "y")),
+        (missing_keypoints, [("Sc", "mouse1", "nose"), ("Sc", "mouse1", "tail"), ("Sc", "mouse2", "nose")], ("x", "y")),
+        (keypoints_with_unrecognised_coords, [("Sc", "mouse1", "nose")], ("x", "y", "z")),
+        (header_is_unrecognised, [("Sc", "mouse1", "nose", "extra")], ("x", "y")),
+    ],
+    ids=["several_scorers", "ragged", "unrecognised_coords", "unrecognised_header"],
+)
+def test_a_header_a_check_finds_has_no_descriptor(
+    check: Callable[[LabeledDataHeader], object], keypoints: list[tuple[str, ...]], coords: tuple[str, ...]
+) -> None:
+    # descriptor_of raises through these checks, so a header has a model exactly when validation finds none of them.
+    names = [*MULTI_ANIMAL_LEVELS, "extra"] if len(keypoints[0]) == 4 else MULTI_ANIMAL_LEVELS
+    header = classify_labeled_data_header(names, [(*k, c) for k in keypoints for c in coords])
+
+    assert check(header)
+    with pytest.raises(ValueError):
+        descriptor_of(header)
+
+
+def test_a_likelihood_on_some_keypoints_only_has_no_descriptor() -> None:
+    columns = [("Sc", "nose", "x"), ("Sc", "nose", "y"), ("Sc", "nose", "likelihood"), ("Sc", "tail", "x")]
+    header = classify_labeled_data_header(SINGLE_ANIMAL_LEVELS, [*columns, ("Sc", "tail", "y")])
+
+    assert keypoints_missing_likelihood(header)
+    with pytest.raises(ValueError, match="others do not"):
+        descriptor_of(header)
 
 
 def test_the_keys_a_multi_key_file_leaves_unread_are_found() -> None:
@@ -240,7 +291,7 @@ def test_checks_are_split_into_file_and_model_facts() -> None:
 def test_a_keypoint_whose_individual_is_named_empty_is_found() -> None:
     labels = _labels([("Sc", "mouse1", "nose"), ("Sc", "", "nose")])
 
-    assert keypoints_with_empty_individual(labels) == (_individual("Sc", "", "nose"),)
+    assert keypoints_with_empty_individual(labels) == (KeypointName("", "nose", BodypartScope.INDIVIDUAL),)
 
 
 @pytest.mark.parametrize("keypoints", [[("Sc", "mouse1", "nose")], [("Sc", "nose")]], ids=["named", "single_animal"])

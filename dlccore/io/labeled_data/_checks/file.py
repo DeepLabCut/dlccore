@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING
 import pandas as pd
 
 from dlccore.io.labeled_data._wide.header import KeypointColumns, LabeledDataHeader, LabeledDataHeaderShape
+from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifier
 from dlccore.io.labeled_data._wide.row_index import (
     LabeledDataRowIndex,
     RowIndexShape,
@@ -30,7 +31,7 @@ from dlccore.io.labeled_data._wide.row_index import (
     split_frame_path,
 )
 from dlccore.io.labeled_data.long.model import FRAME_COLUMNS
-from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS
+from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS, BodypartScope
 
 if TYPE_CHECKING:
     from dlccore.io.labeled_data._wide.h5 import H5KeySelection
@@ -117,6 +118,50 @@ def keypoints_missing_likelihood(header: LabeledDataHeader) -> tuple[KeypointCol
 
     without = tuple(columns for columns in header.keypoints if LIKELIHOOD_COORD not in columns.coords)
     return without if len(without) < len(header.keypoints) else ()
+
+
+def several_scorers(header: LabeledDataHeader) -> tuple[str, ...]:
+    """Return the scorers a header names, in order of first appearance, if it names more than one; else empty.
+
+    Labeled data has one scorer, so such a header has no ``LabeledDataDescriptor``.
+    """
+
+    scorers = tuple(dict.fromkeys(columns.identifier.scorer for columns in header.keypoints))
+    return scorers if len(scorers) > 1 else ()
+
+
+def missing_keypoints(header: LabeledDataHeader) -> tuple[KeypointIdentifier, ...]:
+    """Return the bodyparts an individual has no columns for, despite another individual having them.
+
+    e.g. ``mouse1`` has ``nose`` and ``tail``, ``mouse2`` only ``nose``: ``(mouse2, tail)`` is missing.
+    Such a header is ragged and has no ``LabeledDataDescriptor``.
+
+    - Individuals are compared only with individuals of the same scorer.
+    - Unique bodyparts are not compared.
+    - A pair with columns holding only NaN is unlabeled, not missing.
+
+    Returns:
+        One identifier per missing pair, ordered by scorer, then individual, then bodypart, each in order of first
+        appearance.
+    """
+
+    identifiers = [
+        identifier
+        for identifier in (columns.identifier for columns in header.keypoints)
+        if identifier.scope is BodypartScope.INDIVIDUAL and identifier.individual is not None
+    ]
+    present = set(identifiers)
+    missing = []
+    for scorer in dict.fromkeys(k.scorer for k in identifiers):
+        individuals = dict.fromkeys(k.individual for k in identifiers if k.scorer == scorer)
+        bodyparts = dict.fromkeys(k.bodypart for k in identifiers if k.scorer == scorer)
+        missing += [
+            identifier
+            for individual in individuals
+            for bodypart in bodyparts
+            if (identifier := KeypointIdentifier(scorer, individual, bodypart)) not in present
+        ]
+    return tuple(missing)
 
 
 def non_numeric_columns(df: pd.DataFrame) -> tuple[object, ...]:
