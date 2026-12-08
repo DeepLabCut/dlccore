@@ -49,13 +49,18 @@ def _napari_points(path: Path) -> list[Point]:
 def _dlccore_points(path: Path) -> list[Point]:
     """Our labeled points, mapped onto napari's conventions where they deliberately differ.
 
-    Three mappings, each a difference rather than a disagreement: napari writes a missing individual as ``""``,
-    a frame as one ``/``-joined string, and the likelihood of human labels as ``1.0``.
+    Four mappings, each a difference rather than a disagreement: napari writes a missing individual as ``""``,
+    the individual of unique bodyparts as ``"single"``, as DeepLabCut's header stores it, a frame as one
+    ``/``-joined string, and the likelihood of human labels as ``1.0``.
     """
 
     long = read_labeled_data(path).labeled_data.to_long_df()
     labeled = long[long[["x", "y"]].notna().all(axis=1)]
-    individuals = labeled["individual"].astype(str) if "individual" in labeled else [""] * len(labeled)
+    individuals = (
+        [str(individual) if pd.notna(individual) else "single" for individual in labeled["individual"]]
+        if "individual" in labeled
+        else [""] * len(labeled)
+    )
     likelihoods = labeled["likelihood"] if "likelihood" in labeled else [1.0] * len(labeled)
 
     return sorted(
@@ -89,7 +94,9 @@ def test_napari_deeplabcut_reads_the_same_labeled_points(filename: str) -> None:
 
 def _rewrite(table: LabeledData, tmp_path: Path) -> Path:
     # Human labels never carry a likelihood, so labels that have one are rewritten as machine labels.
-    target = tmp_path / ("machinelabels-iter0.h5" if table.data_fields.has_likelihood else "CollectedData_Sc.h5")
+    target = tmp_path / (
+        "machinelabels-iter0.h5" if table.descriptor.data_fields.has_likelihood else "CollectedData_Sc.h5"
+    )
     write_labeled_data(table, target, replaces=None)
     return target
 
@@ -108,10 +115,11 @@ def test_napari_deeplabcut_reads_a_rewritten_file_as_the_original(tmp_path: Path
 
 def test_napari_deeplabcut_sees_one_moved_point_in_a_rewritten_file(tmp_path: Path) -> None:
     # Control: the comparison above can fail.
-    long = _table("single_animal_human.h5").to_long_df()
+    table = _table("single_animal_human.h5")
+    long = table.to_long_df()
     long.loc[np.flatnonzero(long["x"].notna())[0], "x"] += 1.0
 
-    rewritten = _rewrite(LabeledData.from_long_df(long), tmp_path)
+    rewritten = _rewrite(LabeledData.from_long_df(long, descriptor=table.descriptor), tmp_path)
 
     assert _napari_points(rewritten) != _napari_points(FIXTURES_DIR / "single_animal_human.h5")
 
