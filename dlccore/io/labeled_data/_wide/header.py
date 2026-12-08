@@ -19,6 +19,7 @@ from enum import Enum
 from typing import TypeVar
 
 from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifier, KeypointIdentifiers
+from dlccore.io.labeled_data._wide.row_index import frame_part_as_text
 from dlccore.io.labeled_data.model import (
     LIKELIHOOD_COORD,
     POSITION_COORDS,
@@ -140,11 +141,12 @@ def descriptor_of(header: LabeledDataHeader) -> LabeledDataDescriptor:
     """Build the header's ``LabeledDataDescriptor``.
 
     Bodyparts stored with individual ``"single"`` are ``unique_bodyparts``.
-    Names are in first-seen order.
+    Names are in first-seen order, as text (``identifier_as_text``).
 
     Raises:
-        ValueError: If the header is unrecognised or empty, names several scorers, mixes or has unsupported data
-            fields, lacks a bodypart for some individual, or holds anything ``LabeledDataDescriptor`` refuses.
+        ValueError: If the header is unrecognised or empty, has a name that is neither text nor an integer, names
+            several scorers, mixes or has unsupported data fields, lacks a bodypart for some individual, or holds
+            anything ``LabeledDataDescriptor`` refuses.
     """
 
     if header.shape is LabeledDataHeaderShape.UNRECOGNISED:
@@ -152,14 +154,14 @@ def descriptor_of(header: LabeledDataHeader) -> LabeledDataDescriptor:
     if not header.keypoints:
         raise ValueError("The header has no keypoints; the labels have no description.")
 
-    scorers = _unique_in_order(k.identifier.scorer for k in header.keypoints)
+    identifiers = KeypointIdentifiers(tuple(identifier_as_text(k.identifier) for k in header.keypoints))
+    scorers = _unique_in_order(k.scorer for k in identifiers)
     if len(scorers) > 1:
         raise ValueError(f"The header names {len(scorers)} scorers {scorers}; labeled data has one.")
     stored = _unique_in_order(_canonical_coords(k.coords) for k in header.keypoints)
     if len(stored) > 1:
         raise ValueError(f"Keypoints store different data fields {stored}; every keypoint stores the same.")
 
-    identifiers = KeypointIdentifiers(tuple(k.identifier for k in header.keypoints))
     labeled = {(k.individual, k.bodypart) for k in identifiers if k.individual in identifiers.individuals}
     missing = [
         (individual, bodypart)
@@ -180,6 +182,24 @@ def descriptor_of(header: LabeledDataHeader) -> LabeledDataDescriptor:
         unique_bodyparts=identifiers.unique_bodyparts,
         data_fields=KeypointDataFields(stored[0]),
     )
+
+
+def identifier_as_text(identifier: KeypointIdentifier) -> KeypointIdentifier:
+    """Return ``identifier`` with its names as text, by the rule for frame parts (``frame_part_as_text``).
+
+    A name stored as an integer, e.g. bodypart ``1`` written by a conversion script, becomes ``"1"``.
+
+    Raises:
+        ValueError: If a name is neither text nor an integer.
+    """
+
+    def text(name: object) -> str:
+        if (converted := frame_part_as_text(name)) is None:
+            raise ValueError(f"{identifier} has a name {name!r} that is neither text nor an integer.")
+        return converted
+
+    individual = None if identifier.individual is None else text(identifier.individual)
+    return KeypointIdentifier(text(identifier.scorer), individual, text(identifier.bodypart))
 
 
 def _canonical_coords(coords: tuple[str, ...]) -> tuple[str, ...]:

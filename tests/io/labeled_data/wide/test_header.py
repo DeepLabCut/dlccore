@@ -136,6 +136,14 @@ def test_an_interleaved_header_describes_the_same_labels() -> None:
     assert descriptor_of(_multi_animal(by_bodypart)) == descriptor_of(_multi_animal(by_individual))
 
 
+def test_names_stored_as_integers_are_described_as_text() -> None:
+    header = _multi_animal(_columns((123, 1, 10), (123, 2, 10), (123, "single", 99)))  # type: ignore[arg-type]
+
+    assert descriptor_of(header) == LabeledDataDescriptor(
+        scorer="123", bodyparts=("10",), individuals=("1", "2"), unique_bodyparts=("99",), data_fields=HUMAN
+    )
+
+
 def test_individuals_are_described_in_first_seen_order() -> None:
     header = _multi_animal(_columns(("Sc", "b", "nose"), ("Sc", "a", "nose")))
 
@@ -156,6 +164,8 @@ def test_individuals_are_described_in_first_seen_order() -> None:
         (_columns(("Sc", "single", "led")), "without individuals"),
         (_columns(("Sc", "a", "nose"), ("Sc", "single", "nose")), "both a bodypart and a unique bodypart"),
         ([], "no keypoints"),
+        (_columns(("Sc", "a", 1.5)), "neither text nor an integer"),
+        (_columns(("Sc", "a", 1), ("Sc", "a", "1")), "appears 2 times"),
     ],
     ids=[
         "scorers",
@@ -166,6 +176,8 @@ def test_individuals_are_described_in_first_seen_order() -> None:
         "only_single",
         "both",
         "empty",
+        "float_name",
+        "integer_and_text_name",
     ],
 )
 def test_a_header_no_descriptor_can_hold_raises(columns: list[tuple[str, ...]], match: str) -> None:

@@ -64,7 +64,7 @@ def split_frame_path(entry: str) -> tuple[str, ...]:
 
 
 def frame_part_as_text(part: object) -> str | None:
-    """Return a row-index part as the folder or file name it stands for.
+    """Return a row-index part as the folder or file name it stands for; also the rule for header names.
 
     A string is returned unchanged. An integer is converted with ``str()``: when a video folder's name is a
     number (e.g. ``labeled-data/123/``), pandas may read that level back as an integer, and DeepLabCut's
