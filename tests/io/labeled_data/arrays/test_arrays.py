@@ -112,3 +112,84 @@ def test_column_k_is_the_descriptors_kth_keypoint() -> None:
     assert arrays.descriptor == labels.descriptor
     assert [(k.individual, k.bodypart) for k in arrays.descriptor.keypoints()] == [("m1", "nose"), (None, "led")]
     assert arrays.xy.tolist() == [[[3.0, 4.0], [1.0, 2.0]]]
+
+
+MULTI = LabeledDataDescriptor(
+    scorer="Sc",
+    bodyparts=("nose", "tail"),
+    individuals=("m1", "m2", "m3"),
+    unique_bodyparts=("led", "cue"),
+    data_fields=KeypointDataFields.make_2d(with_likelihood=False),
+)
+# Each keypoint's position on axis 1 of xy.
+POSITION = {(name.individual, name.bodypart): k for k, name in enumerate(MULTI.keypoints())}
+
+
+def _numbered(descriptor: LabeledDataDescriptor) -> LabeledDataArrays:
+    # Each value names its frame, keypoint and coordinate: 100 * frame + 10 * keypoint + coordinate.
+    keypoints = len(descriptor.keypoints())
+    xy = 100 * np.arange(2)[:, None, None] + 10 * np.arange(keypoints)[None, :, None] + np.arange(2)[None, None, :]
+    xy = xy.astype(float)
+    xy.setflags(write=False)
+    return LabeledDataArrays(FRAMES, descriptor, xy, None)
+
+
+def test_per_individual_follows_individuals_then_bodyparts() -> None:
+    arrays = _numbered(MULTI)
+
+    grid = arrays.per_individual()
+
+    assert grid.shape == (2, 3, 2, 2)
+    for i, individual in enumerate(MULTI.individuals):
+        for b, bodypart in enumerate(MULTI.bodyparts):
+            np.testing.assert_array_equal(grid[:, i, b], arrays.xy[:, POSITION[individual, bodypart]])
+
+
+def test_unique_follows_unique_bodyparts() -> None:
+    arrays = _numbered(MULTI)
+
+    unique = arrays.unique()
+
+    assert unique.shape == (2, 2, 2)
+    for u, bodypart in enumerate(MULTI.unique_bodyparts):
+        np.testing.assert_array_equal(unique[:, u], arrays.xy[:, POSITION[None, bodypart]])
+
+
+def test_single_animal_labels_have_one_individual_and_no_unique_bodyparts() -> None:
+    arrays = _numbered(replace(DESCRIPTOR, data_fields=KeypointDataFields.make_2d(with_likelihood=False)))
+
+    assert arrays.per_individual().shape == (2, 1, 3, 2)
+    np.testing.assert_array_equal(arrays.per_individual()[:, 0], arrays.xy)
+    assert arrays.unique().shape == (2, 0, 2)
+
+
+def test_multi_animal_labels_without_unique_bodyparts_have_an_empty_unique_view() -> None:
+    arrays = _numbered(replace(MULTI, unique_bodyparts=()))
+
+    assert arrays.per_individual().shape == (2, 3, 2, 2)
+    assert arrays.unique().shape == (2, 0, 2)
+
+
+def test_labels_without_frames_have_empty_views() -> None:
+    arrays = LabeledDataArrays((), MULTI, np.zeros((0, 8, 2)), None)
+
+    assert (arrays.per_individual().shape, arrays.unique().shape) == ((0, 3, 2, 2), (0, 2, 2))
+
+
+@pytest.mark.parametrize("view", ["per_individual", "unique"])
+def test_views_share_xys_memory_and_are_read_only(view: str) -> None:
+    arrays = _numbered(MULTI)
+
+    viewed = getattr(arrays, view)()
+
+    assert np.shares_memory(viewed, arrays.xy)
+    assert not viewed.flags.writeable
+
+
+@pytest.mark.parametrize("view", ["per_individual", "unique"])
+def test_views_of_xy_stored_in_another_memory_layout_do_not_copy(view: str) -> None:
+    # xy as a slice of a larger, Fortran-ordered array: not contiguous along any axis.
+    base = np.asfortranarray(np.zeros((2, 8, 3)))
+    arrays = LabeledDataArrays(FRAMES, MULTI, base[:, :, :2], None)
+
+    assert np.shares_memory(getattr(arrays, view)(), base)

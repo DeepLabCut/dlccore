@@ -37,7 +37,8 @@ class LabeledDataArrays:
         frames: The frames, in frame order.
         descriptor: Scorer, keypoints and data fields. Column ``k`` of each array is ``descriptor.keypoints()[k]``;
             ``descriptor.data_fields`` says whether ``likelihood`` is present.
-        xy: Shape ``(frames, keypoints, 2)``; values as stored, NaN where missing.
+        xy: Shape ``(frames, keypoints, 2)``; values as stored, NaN where missing. ``per_individual()`` and
+            ``unique()`` split axis 1 without copying.
         likelihood: Shape ``(frames, keypoints)``, NaN where missing; ``None`` when the labels store none.
     """
 
@@ -77,6 +78,24 @@ class LabeledDataArrays:
         """Where both coordinates are present, shape ``(frames, keypoints)``; their values are not judged."""
 
         return ~np.isnan(self.xy).any(axis=-1)
+
+    def per_individual(self) -> np.ndarray:
+        """``xy`` for the bodyparts labeled per individual, shape ``(frames, individuals, bodyparts, 2)``; a view.
+
+        Axis 1 follows ``descriptor.individuals``, axis 2 ``descriptor.bodyparts``. Single-animal labels have one
+        individual. Unique bodyparts are in ``unique()``.
+        """
+
+        individuals, bodyparts = max(len(self.descriptor.individuals), 1), len(self.descriptor.bodyparts)
+        return self.xy[:, : individuals * bodyparts].reshape(len(self.frames), individuals, bodyparts, 2)
+
+    def unique(self) -> np.ndarray:
+        """``xy`` for the unique bodyparts, shape ``(frames, unique_bodyparts, 2)``; a view.
+
+        Axis 1 follows ``descriptor.unique_bodyparts``; empty when there are none.
+        """
+
+        return self.xy[:, self.xy.shape[1] - len(self.descriptor.unique_bodyparts) :]
 
 
 def long_to_arrays(labels: LabeledData) -> LabeledDataArrays:
