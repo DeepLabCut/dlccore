@@ -82,7 +82,7 @@ def test_the_arrays_equal_the_long_values_on_every_fixture(filename: str) -> Non
 
     arrays = labels.labeled_data.to_arrays()
 
-    assert (arrays.frames, arrays.identifiers) == (labels.frames, labels.identifiers)
+    assert (arrays.frames, arrays.descriptor) == (labels.frames, labels.descriptor)
     at = (long["frame_index"].to_numpy(), long["keypoint_index"].to_numpy())
     np.testing.assert_array_equal(arrays.xy[at], long[["x", "y"]].to_numpy())
     if "likelihood" in long.columns:
@@ -101,7 +101,7 @@ def test_every_fixture_yields_every_cell_in_its_table(filename: str) -> None:
 
     arrays = labels.labeled_data.to_arrays()
 
-    assert arrays.xy.shape == (len(arrays.frames), len(arrays.identifiers), 2)
+    assert arrays.xy.shape == (len(arrays.frames), len(arrays.descriptor.keypoints()), 2)
     assert arrays.labeled.shape == arrays.xy.shape[:2]
     assert int(arrays.labeled.sum()) == int(xs.notna().to_numpy().sum())
 
@@ -110,7 +110,7 @@ def test_a_missing_pair_is_not_labeled_and_a_present_one_is_its_stored_value() -
     labels = read_labeled_data(FIXTURES_DIR / "single_animal_machine.h5")
     frame_0, frame_3 = labels.to_raw_wide_df().iloc[0], labels.to_raw_wide_df().iloc[3]
     arrays = labels.labeled_data.to_arrays()
-    nose, tail = (arrays.identifiers.index(k) for k in arrays.identifiers)
+    nose, tail = range(len(arrays.descriptor.keypoints()))
 
     assert not arrays.labeled[3, nose]
     assert np.isnan(arrays.xy[3, nose]).all()
@@ -126,13 +126,26 @@ def test_human_labels_have_no_likelihood() -> None:
     assert arrays.likelihood is None
 
 
-def test_unique_bodyparts_keep_their_scope() -> None:
+def test_unique_bodyparts_keep_their_scope_and_have_no_individual() -> None:
     arrays = read_labeled_data(FIXTURES_DIR / "multi_animal_unique_bodyparts.h5").labeled_data.to_arrays()
+    keypoints = arrays.descriptor.keypoints()
 
-    scopes = {keypoint.individual: keypoint.scope for keypoint in arrays.identifiers}
+    unique = [k for k in keypoints if k.scope is BodypartScope.UNIQUE]
+    per_individual = [k for k in keypoints if k.scope is BodypartScope.INDIVIDUAL]
 
-    assert scopes.pop("single") is BodypartScope.UNIQUE
-    assert set(scopes.values()) == {BodypartScope.INDIVIDUAL}
+    assert [k.bodypart for k in unique] == list(arrays.descriptor.unique_bodyparts)
+    assert all(k.individual is None for k in unique)
+    assert {k.individual for k in per_individual} == set(arrays.descriptor.individuals)
+    assert arrays.unique().shape[1] == len(unique) > 0
+
+
+def test_selected_frames_keep_the_descriptor() -> None:
+    arrays = read_labeled_data(FIXTURES_DIR / "single_animal_machine.h5").labeled_data.to_arrays()
+    assert arrays.likelihood is not None
+
+    first_frame = replace(arrays, frames=arrays.frames[:1], xy=arrays.xy[:1], likelihood=arrays.likelihood[:1])
+
+    assert first_frame.descriptor is arrays.descriptor
 
 
 def test_the_arrays_are_read_only() -> None:

@@ -17,6 +17,7 @@ import pytest
 import dlccore.io.labeled_data as labeled_data
 from dlccore.io.errors import UnreadableFileError
 from dlccore.io.labeled_data import LabeledData, LabeledDataFile, read_labeled_data, write_labeled_data
+from dlccore.io.labeled_data._wide.descriptor import descriptor_of
 from dlccore.io.labeled_data._wide.storage import WideLabeledDataStorage, read_wide_labeled_data
 
 FIXTURES_DIR = Path(__file__).parents[1] / "fixtures" / "labeled_data"
@@ -41,24 +42,25 @@ def test_every_fixture_reads_as_its_wide_storage_interprets_it(filename: str) ->
 
     assert labels.path == path
     assert isinstance(labels._stored, WideLabeledDataStorage)
-    assert labels.identifiers is not None
-    assert (tuple(labels.identifiers), labels.frames) == (storage.identifiers, storage.frames)
+    assert labels.descriptor == descriptor_of(storage.header)
+    assert labels.frames == storage.frames
     assert labels.frames is not None
 
 
 @pytest.mark.parametrize("filename", FIXTURES)
-def test_the_file_identifiers_are_the_identifiers_of_its_arrays(filename: str) -> None:
+def test_the_file_descriptor_is_the_descriptor_of_its_model_and_arrays(filename: str) -> None:
     labels = read_labeled_data(FIXTURES_DIR / filename)
 
-    assert labels.identifiers == labels.labeled_data.to_arrays().identifiers
+    assert labels.descriptor is not None
+    assert labels.descriptor == labels.labeled_data.descriptor == labels.labeled_data.to_arrays().descriptor
 
 
 def test_a_file_without_frames_still_has_its_keypoints(tmp_path: Path) -> None:
     labels = _read_written(tmp_path, pd.DataFrame(columns=_wide_columns(), dtype=float))
 
-    assert labels.identifiers is not None
-    assert labels.identifiers.bodyparts == ("nose", "tail")
-    assert not labels.data_fields.has_likelihood
+    assert labels.descriptor is not None
+    assert labels.descriptor.bodyparts == ("nose", "tail")
+    assert not labels.descriptor.data_fields.has_likelihood
 
 
 def test_keypoints_disagreeing_on_a_likelihood_have_none(tmp_path: Path) -> None:
@@ -73,11 +75,11 @@ def test_keypoints_disagreeing_on_a_likelihood_have_none(tmp_path: Path) -> None
         names=["scorer", "bodyparts", "coords"],
     )
     agreeing = _read_written(tmp_path, pd.DataFrame([[1.0, 2.0, 3.0, 4.0]], columns=_wide_columns()))
-    assert agreeing.identifiers is not None  # control: the same header with no likelihood at all
+    assert agreeing.descriptor is not None  # control: the same header with no likelihood at all
 
     labels = _read_written(tmp_path, pd.DataFrame([[1.0, 2.0, 0.9, 3.0, 4.0]], columns=columns))
 
-    assert labels.identifiers is None
+    assert labels.descriptor is None
 
 
 def _read_written(tmp_path: Path, df: pd.DataFrame) -> LabeledDataFile:
@@ -86,12 +88,38 @@ def _read_written(tmp_path: Path, df: pd.DataFrame) -> LabeledDataFile:
     return read_labeled_data(path)
 
 
+@pytest.mark.parametrize(
+    ("columns", "reason"),
+    [
+        ([("Sc", "m1", "nose"), ("Other", "m1", "tail")], "2 scorers"),
+        ([("Sc", "m1", "nose"), ("Sc", "m1", "tail"), ("Sc", "m2", "nose")], "no columns for 1"),
+    ],
+    ids=["several_scorers", "ragged"],
+)
+def test_a_header_with_no_descriptor_is_read_and_has_no_model(
+    tmp_path: Path, columns: list[tuple[str, str, str]], reason: str
+) -> None:
+    header = pd.MultiIndex.from_tuples(
+        [(*keypoint, coord) for keypoint in columns for coord in ("x", "y")],
+        names=["scorer", "individuals", "bodyparts", "coords"],
+    )
+    df = pd.DataFrame([[1.0] * len(header)], columns=header, index=["labeled-data/v1/img0.png"])
+
+    labels = _read_written(tmp_path, df)
+
+    assert labels.descriptor is None
+    assert labels.frames == (("labeled-data", "v1", "img0.png"),)
+    pd.testing.assert_frame_equal(labels.to_raw_wide_df(), df)
+    with pytest.raises(ValueError, match=reason):
+        _ = labels.labeled_data
+
+
 def test_frames_are_kept_when_the_header_is_unrecognised(tmp_path: Path) -> None:
     df = pd.DataFrame([[1.0, 2.0]], columns=["nose_x", "nose_y"], index=["labeled-data/v1/img0.png"])
 
     labels = _read_written(tmp_path, df)
 
-    assert labels.identifiers is None
+    assert labels.descriptor is None
     assert labels.frames == (("labeled-data", "v1", "img0.png"),)
 
 
@@ -99,8 +127,8 @@ def test_keypoints_are_kept_when_the_row_index_is_unrecognised(tmp_path: Path) -
     labels = _read_written(tmp_path, pd.DataFrame([[1.0, 2.0, 3.0, 4.0]], columns=_wide_columns()))
 
     assert labels.frames is None
-    assert labels.identifiers is not None
-    assert [keypoint.bodypart for keypoint in labels.identifiers] == ["nose", "tail"]
+    assert labels.descriptor is not None
+    assert labels.descriptor.bodyparts == ("nose", "tail")
 
 
 def test_read_errors_propagate_unchanged(tmp_path: Path) -> None:
@@ -134,11 +162,11 @@ def test_the_package_exports_exactly_the_consumer_surface() -> None:
         "BodypartScope",
         "FramePath",
         "KeypointDataFields",
-        "KeypointIdentifier",
-        "KeypointIdentifiers",
+        "KeypointName",
         "LABELED_DATA_LONG_VERSION",
         "LabeledData",
         "LabeledDataArrays",
+        "LabeledDataDescriptor",
         "LabeledDataFile",
         "read_labeled_data",
         "write_labeled_data",
@@ -152,9 +180,9 @@ def test_a_labeled_data_file_yields_arrays_of_every_frame_and_keypoint() -> None
     arrays = labels.labeled_data.to_arrays()
 
     assert labels.frames is not None
-    assert labels.identifiers is not None
-    assert arrays.xy.shape == (len(labels.frames), len(labels.identifiers), 2)
-    assert arrays.labeled.size == len(labels.frames) * len(labels.identifiers) > 0
+    assert labels.descriptor is not None
+    assert arrays.xy.shape == (len(labels.frames), len(labels.descriptor.keypoints()), 2)
+    assert arrays.labeled.size == len(labels.frames) * len(labels.descriptor.keypoints()) > 0
 
 
 def test_a_legacy_labeled_data_file_is_written_back_in_the_current_deeplabcut_form(tmp_path: Path) -> None:
@@ -203,8 +231,8 @@ def test_every_fixture_has_labeled_data_with_one_row_per_frame_and_keypoint(file
     labels = read_labeled_data(FIXTURES_DIR / filename)
 
     assert labels.frames is not None
-    assert labels.identifiers is not None
-    assert len(labels.labeled_data.to_long_df()) == len(labels.frames) * len(labels.identifiers)
+    assert labels.descriptor is not None
+    assert len(labels.labeled_data.to_long_df()) == len(labels.frames) * len(labels.descriptor.keypoints())
 
 
 def test_a_file_without_a_model_names_itself_and_the_reason(tmp_path: Path) -> None:

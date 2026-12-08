@@ -14,6 +14,7 @@ import pickle
 import stat
 import warnings
 from collections.abc import Iterator
+from dataclasses import replace
 from importlib.metadata import version
 from pathlib import Path
 
@@ -23,7 +24,7 @@ import pytest
 import tables
 
 from dlccore.io import FileChangedError, FileStat
-from dlccore.io.labeled_data import LabeledData, read_labeled_data, write_labeled_data
+from dlccore.io.labeled_data import KeypointDataFields, LabeledData, read_labeled_data, write_labeled_data
 from dlccore.io.labeled_data._checks.file import frames_lost_to_csv
 from dlccore.io.labeled_data._wide.storage import csv_twin
 from dlccore.io.stamp import WRITER_KEY, WRITER_VERSION_KEY, WriterStamp
@@ -38,16 +39,19 @@ def _table(path: Path) -> LabeledData:
 
 def _labels_path(tmp_path: Path, table: LabeledData) -> Path:
     # Human labels never carry a likelihood, so labels that have one are written as machine labels.
-    return tmp_path / ("machinelabels-iter0.h5" if table.data_fields.has_likelihood else "CollectedData_Sc.h5")
+    return tmp_path / (
+        "machinelabels-iter0.h5" if table.descriptor.data_fields.has_likelihood else "CollectedData_Sc.h5"
+    )
 
 
 def _without_likelihood(table: LabeledData) -> LabeledData:
-    return LabeledData.from_long_df(table.to_long_df().drop(columns="likelihood"))
+    human = replace(table.descriptor, data_fields=KeypointDataFields.make_2d(with_likelihood=False))
+    return LabeledData.from_long_df(table.to_long_df().drop(columns="likelihood"), descriptor=human)
 
 
 def _assert_same(first: LabeledData, second: LabeledData) -> None:
     a, b = first.to_arrays(), second.to_arrays()
-    assert (a.frames, a.identifiers) == (b.frames, b.identifiers)
+    assert (a.frames, a.descriptor) == (b.frames, b.descriptor)
     np.testing.assert_array_equal(a.xy, b.xy)
     assert (a.likelihood is None) == (b.likelihood is None)
     if a.likelihood is not None and b.likelihood is not None:
@@ -76,7 +80,7 @@ def test_labels_without_frames_are_written_as_a_header_only_file_and_read_back_w
     tmp_path: Path, filename: str
 ) -> None:
     table = _table(FIXTURES_DIR / filename)
-    labels = LabeledData.without_frames(table.identifiers, table.data_fields)
+    labels = LabeledData.without_frames(table.descriptor)
     path = _labels_path(tmp_path, labels)
 
     write_labeled_data(labels, path, replaces=None)
@@ -84,8 +88,7 @@ def test_labels_without_frames_are_written_as_a_header_only_file_and_read_back_w
     for written in (path, csv_twin(path)):
         file = read_labeled_data(written)
         assert file.frames == ()
-        assert (file.identifiers, file.data_fields) == (table.identifiers, table.data_fields)
-        assert (file.labeled_data.identifiers, file.labeled_data.data_fields) == (table.identifiers, table.data_fields)
+        assert file.descriptor == file.labeled_data.descriptor == table.descriptor
 
 
 @pytest.mark.parametrize("filename", FIXTURES)
@@ -96,14 +99,14 @@ def test_the_csv_twin_reads_back_as_the_same_table_within_float_formatting(tmp_p
     write_labeled_data(table, path, replaces=None)
 
     twin, arrays = _table(path.with_suffix(".csv")).to_arrays(), table.to_arrays()
-    assert (twin.frames, twin.identifiers) == (arrays.frames, arrays.identifiers)
+    assert (twin.frames, twin.descriptor) == (arrays.frames, arrays.descriptor)
     np.testing.assert_allclose(twin.xy, arrays.xy, rtol=1e-12, equal_nan=True)
 
 
 def _without_values(table: LabeledData, frame: int) -> LabeledData:
     long = table.to_long_df()
     long.loc[long["frame_index"] == frame, ["x", "y"]] = np.nan
-    return LabeledData.from_long_df(long)
+    return LabeledData.from_long_df(long, descriptor=table.descriptor)
 
 
 @pytest.mark.parametrize("empty", [None, 0, 1], ids=["none", "first", "second"])
@@ -213,7 +216,7 @@ def test_the_stamp_is_invisible_to_a_plain_pandas_read(tmp_path: Path) -> None:
     write_labeled_data(table, path, replaces=None)
 
     arrays = table.to_arrays()
-    assert pd.read_hdf(path).shape == (len(arrays.frames), len(arrays.identifiers) * 3)
+    assert pd.read_hdf(path).shape == (len(arrays.frames), len(arrays.descriptor.keypoints()) * 3)
 
 
 def test_a_file_that_exists_is_not_replaced_without_its_stat(tmp_path: Path) -> None:
@@ -269,7 +272,7 @@ def test_a_file_unchanged_since_it_was_read_is_replaced_and_the_new_stat_is_retu
 
 def test_a_human_labels_file_is_never_written_with_a_likelihood(tmp_path: Path) -> None:
     machine = _table(FIXTURES_DIR / "single_animal_machine.h5")
-    assert machine.data_fields.has_likelihood
+    assert machine.descriptor.data_fields.has_likelihood
 
     with pytest.raises(ValueError, match="likelihood"):
         write_labeled_data(machine, tmp_path / "CollectedData_Sc.h5", replaces=None)
@@ -283,7 +286,7 @@ def test_a_human_labels_file_takes_labels_whose_likelihood_the_caller_dropped(tm
 
     write_labeled_data(_without_likelihood(machine), path, replaces=None)
 
-    assert not _table(path).data_fields.has_likelihood
+    assert not _table(path).descriptor.data_fields.has_likelihood
 
 
 def test_a_machine_labels_file_keeps_its_likelihood(tmp_path: Path) -> None:
@@ -347,7 +350,7 @@ def test_an_upper_case_h5_is_written_read_and_replaced_with_its_twin_in_the_same
 
     assert sorted(entry.name for entry in tmp_path.iterdir()) == ["CollectedData_Sc.CSV", "CollectedData_Sc.H5"]
     _assert_same(_table(path), table)
-    assert _table(tmp_path / "CollectedData_Sc.CSV").to_arrays().identifiers == table.to_arrays().identifiers
+    assert _table(tmp_path / "CollectedData_Sc.CSV").descriptor == table.descriptor
 
 
 def test_only_an_h5_path_is_written(tmp_path: Path) -> None:
@@ -370,7 +373,7 @@ def test_a_file_without_a_stat_is_read_but_cannot_be_replaced(tmp_path: Path, mo
         labels = read_labeled_data(path)
 
     assert labels.stat is None
-    assert labels.identifiers is not None
+    assert labels.descriptor is not None
     with pytest.raises(FileExistsError):
         write_labeled_data(_table(FIXTURES_DIR / "multi_animal_human.h5"), path, replaces=labels.stat)
     assert path.read_bytes() == before

@@ -165,7 +165,7 @@ def test_a_likelihood_on_some_keypoints_only_has_no_descriptor() -> None:
     "filename", ["multi_animal_human.h5", "multi_animal_machine.h5", "multi_animal_unique_bodyparts.h5"]
 )
 def test_the_multi_animal_fixtures_miss_no_keypoint(filename: str) -> None:
-    assert missing_keypoints(read_labeled_data(FIXTURES_DIR / filename).labeled_data) == ()
+    assert missing_keypoints(read_labeled_data(FIXTURES_DIR / filename)._raw_header) == ()
 
 
 def test_the_keys_a_multi_key_file_leaves_unread_are_found() -> None:

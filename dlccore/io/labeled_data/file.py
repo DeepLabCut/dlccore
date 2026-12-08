@@ -18,7 +18,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dlccore.io.file_stat import FileStat
-from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, FramePath, KeypointDataFields, KeypointIdentifiers
+from dlccore.io.labeled_data._wide.descriptor import descriptor_of
+from dlccore.io.labeled_data.model import FramePath, LabeledDataDescriptor
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -48,31 +49,19 @@ class LabeledDataFile:
     stat: FileStat | None
 
     @property
-    def identifiers(self) -> KeypointIdentifiers | None:
-        """The keypoints' identifiers, in column order, from the header alone.
+    def descriptor(self) -> LabeledDataDescriptor | None:
+        """Scorer, keypoints and data fields, from the header alone.
 
-        Equal to ``labeled_data.identifiers`` when that exists. ``None`` when the header is unrecognised, or when
-        only some keypoints store a likelihood.
+        Equal to ``labeled_data.descriptor`` when that exists. ``None`` when the header has no descriptor (see
+        ``_wide.descriptor.descriptor_of``), e.g. it is unrecognised, names several scorers or is ragged;
+        ``labeled_data`` then raises. Available when only the frames or values are invalid, and for a file with no
+        frames.
         """
 
-        from dlccore.io.labeled_data._checks.file import keypoints_missing_likelihood
-
-        identifiers = self._stored.identifiers
-        if identifiers is None or keypoints_missing_likelihood(self._stored.header):
+        try:
+            return descriptor_of(self._stored.header)
+        except ValueError:
             return None
-        return KeypointIdentifiers(identifiers)
-
-    @property
-    def data_fields(self) -> KeypointDataFields | None:
-        """What each keypoint stores, from the header alone; equal to ``labeled_data.data_fields`` when that exists.
-
-        ``None`` exactly when ``identifiers`` is.
-        """
-
-        if self.identifiers is None:
-            return None
-        has_likelihood = any(LIKELIHOOD_COORD in columns.coords for columns in self._stored.header.keypoints)
-        return KeypointDataFields.make_2d(with_likelihood=has_likelihood)
 
     @property
     def frames(self) -> tuple[FramePath, ...] | None:
