@@ -16,11 +16,20 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum
+from typing import TypeVar
 
-from dlccore.io.labeled_data.model import KeypointIdentifier
+from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifier, KeypointIdentifiers
+from dlccore.io.labeled_data.model import (
+    LIKELIHOOD_COORD,
+    POSITION_COORDS,
+    KeypointDataFields,
+    LabeledDataDescriptor,
+)
 
 SINGLE_ANIMAL_LEVELS = ("scorer", "bodyparts", "coords")
 MULTI_ANIMAL_LEVELS = ("scorer", "individuals", "bodyparts", "coords")
+
+_T = TypeVar("_T")
 
 
 class LabeledDataHeaderShape(str, Enum):
@@ -125,3 +134,60 @@ def classify_labeled_data_header(
     )
 
     return LabeledDataHeader(level_names=level_names, shape=shape, keypoints=keypoints)
+
+
+def descriptor_of(header: LabeledDataHeader) -> LabeledDataDescriptor:
+    """Build the header's ``LabeledDataDescriptor``.
+
+    Bodyparts stored with individual ``"single"`` are ``unique_bodyparts``.
+    Names are in first-seen order.
+
+    Raises:
+        ValueError: If the header is unrecognised or empty, names several scorers, mixes or has unsupported data
+            fields, lacks a bodypart for some individual, or holds anything ``LabeledDataDescriptor`` refuses.
+    """
+
+    if header.shape is LabeledDataHeaderShape.UNRECOGNISED:
+        raise ValueError(f"Header levels {header.level_names} are not DeepLabCut's; the labels have no description.")
+    if not header.keypoints:
+        raise ValueError("The header has no keypoints; the labels have no description.")
+
+    scorers = _unique_in_order(k.identifier.scorer for k in header.keypoints)
+    if len(scorers) > 1:
+        raise ValueError(f"The header names {len(scorers)} scorers {scorers}; labeled data has one.")
+    stored = _unique_in_order(_canonical_coords(k.coords) for k in header.keypoints)
+    if len(stored) > 1:
+        raise ValueError(f"Keypoints store different data fields {stored}; every keypoint stores the same.")
+
+    identifiers = KeypointIdentifiers(tuple(k.identifier for k in header.keypoints))
+    labeled = {(k.individual, k.bodypart) for k in identifiers if k.individual in identifiers.individuals}
+    missing = [
+        (individual, bodypart)
+        for individual in identifiers.individuals
+        for bodypart in identifiers.bodyparts
+        if (individual, bodypart) not in labeled
+    ]
+    if missing:
+        raise ValueError(
+            f"The header has no columns for {len(missing)} (individual, bodypart) pairs, e.g. {missing[0]}; "
+            "every individual has every bodypart."
+        )
+
+    return LabeledDataDescriptor(
+        scorer=scorers[0],
+        bodyparts=identifiers.bodyparts,
+        individuals=identifiers.individuals,
+        unique_bodyparts=identifiers.unique_bodyparts,
+        data_fields=KeypointDataFields(stored[0]),
+    )
+
+
+def _canonical_coords(coords: tuple[str, ...]) -> tuple[str, ...]:
+    """``coords`` in DeepLabCut's order (``x``, ``y``, ``likelihood``) if they are those, each once; else as stored."""
+
+    ordered = tuple(coord for coord in (*POSITION_COORDS, LIKELIHOOD_COORD) if coord in coords)
+    return ordered if sorted(ordered) == sorted(coords) else coords
+
+
+def _unique_in_order(values: Iterable[_T]) -> tuple[_T, ...]:
+    return tuple(dict.fromkeys(values))

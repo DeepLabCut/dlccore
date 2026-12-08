@@ -14,7 +14,8 @@ from dataclasses import FrozenInstanceError
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from dlccore.io.labeled_data import KeypointDataFields, KeypointIdentifier, KeypointIdentifiers
+from dlccore.io.labeled_data import KeypointDataFields
+from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifier, KeypointIdentifiers
 
 SINGLE = tuple(KeypointIdentifier("Sc", None, bodypart) for bodypart in ("nose", "tail"))
 MULTI = (
