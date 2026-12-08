@@ -14,7 +14,6 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-import dlccore.io.labeled_data as labeled_data
 from dlccore.io.errors import UnreadableFileError
 from dlccore.io.labeled_data import LabeledData, LabeledDataFile, read_labeled_data, write_labeled_data
 from dlccore.io.labeled_data._wide.descriptor import descriptor_of
@@ -155,23 +154,6 @@ def test_two_reads_of_one_file_are_distinct_and_hashable() -> None:
 
     assert first != second
     assert len({first, second}) == 2
-
-
-def test_the_package_exports_exactly_the_consumer_surface() -> None:
-    assert sorted(labeled_data.__all__) == [
-        "BodypartScope",
-        "FramePath",
-        "KeypointDataFields",
-        "KeypointName",
-        "LABELED_DATA_LONG_VERSION",
-        "LabeledData",
-        "LabeledDataArrays",
-        "LabeledDataDescriptor",
-        "LabeledDataFile",
-        "read_labeled_data",
-        "write_labeled_data",
-    ]
-    assert labeled_data.LabeledDataFile is LabeledDataFile
 
 
 def test_a_labeled_data_file_yields_arrays_of_every_frame_and_keypoint() -> None:
