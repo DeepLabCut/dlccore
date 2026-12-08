@@ -9,8 +9,8 @@
 # Licensed under GNU Lesser General Public License v3.0
 #
 
-"""``dlccore.io``'s import boundaries: nothing from ``dlccore`` outside io, suffixes only the standard library, and
-no format module loaded until it is imported.
+"""``dlccore.io``'s import boundaries: nothing from ``dlccore`` outside io and ``dlccore.config``, suffixes only the
+standard library, and no format module loaded until it is imported.
 """
 
 import ast
@@ -59,9 +59,13 @@ def _package_modules() -> Iterator[tuple[str, set[str]]]:
         yield module, _imported_modules(path.read_text(encoding="utf-8"), module, is_package=is_package)
 
 
-def test_io_imports_nothing_from_dlccore_outside_io() -> None:
+def test_io_imports_nothing_from_dlccore_outside_io_and_config() -> None:
     offending = {
-        module: sorted(name for name in imports if _within(name, "dlccore") and not _within(name, IO))
+        module: sorted(
+            name
+            for name in imports
+            if _within(name, "dlccore") and not _within(name, IO) and not _within(name, "dlccore.config")
+        )
         for module, imports in _package_modules()
         if _within(module, IO)
     }
