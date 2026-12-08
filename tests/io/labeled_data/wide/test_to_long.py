@@ -149,6 +149,19 @@ def test_an_integer_frame_part_becomes_text() -> None:
     assert long["dataset"].astype(str).tolist() == ["2019", "2019"]
 
 
+def test_names_stored_as_integers_become_text_and_keep_their_values() -> None:
+    columns = [
+        (123, individual, bodypart, coord) for individual, bodypart in ((1, 10), (2, 10)) for coord in ("x", "y")
+    ]
+
+    labels = _long(columns, [[1.0, 2.0, 3.0, 4.0]], FLAT[:1], MULTI_ANIMAL_LEVELS)  # type: ignore[arg-type]
+
+    long = labels.to_long_df()
+    assert (labels.descriptor.scorer, labels.descriptor.individuals) == ("123", ("1", "2"))
+    assert long["individual"].astype(str).tolist() == ["1", "2"]
+    assert long[["x", "y"]].to_numpy().tolist() == [[1.0, 2.0], [3.0, 4.0]]
+
+
 def test_a_header_with_no_rows_is_a_model_holding_the_headers_keypoints() -> None:
     labels = _single_animal([], pd.Index([], dtype=object))
 

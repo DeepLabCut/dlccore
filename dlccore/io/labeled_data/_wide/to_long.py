@@ -32,7 +32,7 @@ from dlccore.io.labeled_data._checks.file import (
     non_numeric_columns,
     row_index_is_unrecognised,
 )
-from dlccore.io.labeled_data._wide.header import LabeledDataHeader, descriptor_of
+from dlccore.io.labeled_data._wide.header import LabeledDataHeader, descriptor_of, identifier_as_text
 from dlccore.io.labeled_data._wide.identifiers import wide_individual
 from dlccore.io.labeled_data._wide.row_index import LabeledDataRowIndex, frame_part_as_text
 from dlccore.io.labeled_data._wide.table import classify_wide_df
@@ -53,6 +53,7 @@ def wide_to_long(
 
     Values are copied as stored. A frame path part stored as an integer (e.g. a folder named ``2019``) becomes
     text, as DeepLabCut's ``guarantee_multiindex_rows`` does; ``row_index`` itself is not changed.
+    Same as a name in the header (``descriptor_of``).
 
     Args:
         df: The wide DataFrame as read.
@@ -79,9 +80,12 @@ def wide_to_long(
     descriptor = descriptor_of(header)
 
     # Keypoints in the descriptor's order, whatever the header's; one scorer, so (individual, bodypart) is unique.
+    # Names as the descriptor holds them: text.
     by_name = {
-        (columns.identifier.individual, columns.identifier.bodypart): position
-        for columns, position in zip(header.keypoints, stored, strict=True)
+        (identifier.individual, identifier.bodypart): position
+        for identifier, position in zip(
+            (identifier_as_text(columns.identifier) for columns in header.keypoints), stored, strict=True
+        )
     }
     keypoints = descriptor.keypoints()
     positions = [by_name[(wide_individual(k), k.bodypart)] for k in keypoints]
