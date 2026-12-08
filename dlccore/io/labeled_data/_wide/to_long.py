@@ -32,8 +32,8 @@ from dlccore.io.labeled_data._checks.file import (
     non_numeric_columns,
     row_index_is_unrecognised,
 )
-from dlccore.io.labeled_data._wide.header import LabeledDataHeader, LabeledDataHeaderShape
-from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifiers
+from dlccore.io.labeled_data._wide.header import LabeledDataHeader, descriptor_of
+from dlccore.io.labeled_data._wide.identifiers import wide_individual
 from dlccore.io.labeled_data._wide.row_index import LabeledDataRowIndex, frame_part_as_text
 from dlccore.io.labeled_data._wide.table import classify_wide_df
 from dlccore.io.labeled_data.long.model import (
@@ -66,7 +66,8 @@ def wide_to_long(
             - A frame path is not three parts, or has a part that is neither text nor an integer;
             - A keypoint's coordinates are not ``x``, ``y`` and optionally ``likelihood``;
             - Some keypoints have a likelihood and others do not;
-            - A value column is not numeric.
+            - A value column is not numeric;
+            - The header has no descriptor (see ``descriptor_of``), e.g. several scorers or a ragged header.
     """
 
     frames = _frame_parts(row_index)
@@ -74,11 +75,17 @@ def wide_to_long(
     if header_is_unrecognised(header):
         raise ValueError(f"Header levels {list(header.level_names)} are not a header DeepLabCut writes.")
 
-    positions = _value_positions(df, header)
+    stored = _value_positions(df, header)
+    descriptor = descriptor_of(header)
 
+    # Keypoints in the descriptor's order, whatever the header's; one scorer, so (individual, bodypart) is unique.
+    by_name = {
+        (columns.identifier.individual, columns.identifier.bodypart): position
+        for columns, position in zip(header.keypoints, stored, strict=True)
+    }
+    keypoints = descriptor.keypoints()
+    positions = [by_name[(wide_individual(k), k.bodypart)] for k in keypoints]
     n_frames, n_keypoints = len(frames), len(positions)
-    keypoints = [columns.identifier for columns in header.keypoints]
-    is_multi_animal = header.shape is LabeledDataHeaderShape.MULTI_ANIMAL
 
     def values(coordinate: str) -> np.ndarray:
         # Frame-major, matching the row order below.
@@ -87,7 +94,7 @@ def wide_to_long(
     long = {name: _expanded([frame[i] for frame in frames], repeat=n_keypoints) for i, name in enumerate(FRAME_COLUMNS)}
     long |= {
         name: _expanded(column, tile=n_frames)
-        for name, column in identity_values(keypoints, multi_animal=is_multi_animal).items()
+        for name, column in identity_values(keypoints, multi_animal=descriptor.multi_animal).items()
     }
     long |= {name: values(name) for name in POSITION_COORDS}
     if positions and LIKELIHOOD_COORD in positions[0]:
@@ -95,7 +102,7 @@ def wide_to_long(
     long["frame_index"] = np.repeat(np.arange(n_frames, dtype=np.int64), n_keypoints)
     long["keypoint_index"] = np.tile(np.arange(n_keypoints, dtype=np.int64), n_frames)
 
-    return LabeledData.from_long_df(pd.DataFrame(long), identifiers=KeypointIdentifiers(keypoints))
+    return LabeledData.from_long_df(pd.DataFrame(long), descriptor=descriptor)
 
 
 def wide_df_to_long(df: pd.DataFrame) -> LabeledData:

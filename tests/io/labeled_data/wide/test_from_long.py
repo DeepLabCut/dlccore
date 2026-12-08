@@ -78,3 +78,18 @@ def test_multi_animal_labels_with_likelihood_get_four_levels_and_three_coordinat
     assert list(wide.columns.names) == MULTI_ANIMAL_LEVELS
     assert list(wide.columns) == columns
     assert wide.to_numpy().tolist() == [[1.0, 2.0, 0.5, 3.0, 4.0, 0.25]]
+
+
+def test_unique_bodyparts_go_back_under_single_and_round_trip() -> None:
+    columns = [
+        ("Sc", individual, bodypart, coord)
+        for individual, bodypart in [("m1", "nose"), ("m2", "nose"), ("single", "led")]
+        for coord in ("x", "y")
+    ]
+    labels = _labels(columns, [[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]], PARTS[:1], MULTI_ANIMAL_LEVELS)
+
+    wide = long_to_wide(labels)
+
+    assert list(wide.columns) == columns
+    assert wide_df_to_long(wide).descriptor == labels.descriptor
+    pd.testing.assert_frame_equal(wide_df_to_long(wide).to_long_df(), labels.to_long_df())

@@ -9,27 +9,22 @@
 # Licensed under GNU Lesser General Public License v3.0
 #
 
-from dataclasses import fields, replace
+from dataclasses import replace
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from dlccore.io.labeled_data import KeypointDataFields, LabeledData, LabeledDataArrays
-from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifier, KeypointIdentifiers
+from dlccore.io.labeled_data import KeypointDataFields, LabeledData, LabeledDataArrays, LabeledDataDescriptor
 
 FRAMES = (("labeled-data", "s1", "img0.png"), ("labeled-data", "s1", "img1.png"))
-KEYPOINTS = tuple(KeypointIdentifier("Sc", None, bodypart) for bodypart in ("nose", "tail", "ear"))
+DESCRIPTOR = LabeledDataDescriptor(
+    scorer="Sc", bodyparts=("nose", "tail", "ear"), data_fields=KeypointDataFields.make_2d(with_likelihood=True)
+)
 
 
 def _arrays(**changes: object) -> LabeledDataArrays:
-    arrays = LabeledDataArrays(
-        FRAMES,
-        KeypointIdentifiers(KEYPOINTS),
-        KeypointDataFields.make_2d(with_likelihood=True),
-        np.zeros((2, 3, 2)),
-        np.zeros((2, 3)),
-    )
+    arrays = LabeledDataArrays(FRAMES, DESCRIPTOR, np.zeros((2, 3, 2)), np.zeros((2, 3)))
     return replace(arrays, **changes)
 
 
@@ -59,7 +54,10 @@ def test_likelihood_is_present_exactly_when_the_data_fields_say_so(has_likelihoo
     data_fields = KeypointDataFields.make_2d(with_likelihood=not has_likelihood)
 
     with pytest.raises(ValueError, match="has_likelihood"):
-        _arrays(data_fields=data_fields, likelihood=np.zeros((2, 3)) if has_likelihood else None)
+        _arrays(
+            descriptor=replace(DESCRIPTOR, data_fields=data_fields),
+            likelihood=np.zeros((2, 3)) if has_likelihood else None,
+        )
 
 
 def _with_coords(coords: list[str], values: list[object]) -> LabeledData:
@@ -96,5 +94,21 @@ def test_a_pair_with_a_missing_value_is_not_labeled_and_keeps_the_other(x: float
     np.testing.assert_array_equal(arrays.xy[0, 0], [x, y])
 
 
-def test_a_keypoint_is_named_by_scorer_individual_and_bodypart_only() -> None:
-    assert [field.name for field in fields(KeypointIdentifier)] == ["scorer", "individual", "bodypart"]
+def test_column_k_is_the_descriptors_kth_keypoint() -> None:
+    columns = pd.MultiIndex.from_tuples(
+        [
+            ("Sc", individual, bodypart, coord)
+            for individual, bodypart in [("single", "led"), ("m1", "nose")]
+            for coord in ("x", "y")
+        ],
+        names=["scorer", "individuals", "bodyparts", "coords"],
+    )
+    labels = LabeledData.from_wide_df(
+        pd.DataFrame([[1.0, 2.0, 3.0, 4.0]], columns=columns, index=["labeled-data/v1/img0.png"])
+    )
+
+    arrays = labels.to_arrays()
+
+    assert arrays.descriptor == labels.descriptor
+    assert [(k.individual, k.bodypart) for k in arrays.descriptor.keypoints()] == [("m1", "nose"), (None, "led")]
+    assert arrays.xy.tolist() == [[[3.0, 4.0], [1.0, 2.0]]]

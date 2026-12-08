@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from dlccore.io.labeled_data import KeypointDataFields, LabeledDataDescriptor
 from dlccore.io.labeled_data._wide.to_long import wide_df_to_long
 from dlccore.io.labeled_data.long.model import LabeledData
 
@@ -57,20 +58,78 @@ def test_a_reordered_header_gives_the_same_model() -> None:
     pd.testing.assert_frame_equal(reordered, ordered)
 
 
-def test_multi_animal_keeps_the_individual_and_unique_bodyparts_under_single() -> None:
+def test_bodyparts_under_single_become_unique_bodyparts_with_no_individual() -> None:
     columns = [("Sc", "mouse1", "nose", "x"), ("Sc", "mouse1", "nose", "y"), ("Sc", "single", "box", "x")]
     columns.append(("Sc", "single", "box", "y"))
 
     labels = _long(columns, [[1.0, 2.0, 3.0, 4.0]], FLAT[:1], MULTI_ANIMAL_LEVELS)
 
-    assert labels.identifiers.multi_animal
-    assert labels.to_long_df()["individual"].astype(str).tolist() == ["mouse1", "single"]
+    assert labels.descriptor == LabeledDataDescriptor(
+        scorer="Sc",
+        bodyparts=("nose",),
+        individuals=("mouse1",),
+        unique_bodyparts=("box",),
+        data_fields=KeypointDataFields.make_2d(with_likelihood=False),
+    )
+    individuals = labels.to_long_df()["individual"]
+    assert individuals.iloc[0] == "mouse1"
+    assert pd.isna(individuals.iloc[1])
+
+
+def test_keypoints_are_in_the_descriptors_order_whatever_the_headers() -> None:
+    # Unique bodyparts first and individuals interleaved, as a hand-edited file may store them.
+    columns = [
+        ("Sc", individual, bodypart, coord)
+        for individual, bodypart in [("single", "box"), ("m1", "nose"), ("m2", "nose"), ("m1", "tail"), ("m2", "tail")]
+        for coord in ("x", "y")
+    ]
+    rows = [[float(value) for value in range(10)]]
+
+    long = _long(columns, rows, FLAT[:1], MULTI_ANIMAL_LEVELS).to_long_df()
+
+    individuals = [None if pd.isna(i) else i for i in long["individual"]]
+    assert list(zip(individuals, long["bodypart"], strict=True)) == [
+        ("m1", "nose"),
+        ("m1", "tail"),
+        ("m2", "nose"),
+        ("m2", "tail"),
+        (None, "box"),
+    ]
+    assert long["x"].tolist() == [2.0, 6.0, 4.0, 8.0, 0.0]
+
+
+@pytest.mark.parametrize(
+    ("columns", "message"),
+    [
+        (
+            [
+                ("Sc", "m1", "nose", "x"),
+                ("Sc", "m1", "nose", "y"),
+                ("Other", "m1", "tail", "x"),
+                ("Other", "m1", "tail", "y"),
+            ],
+            "2 scorers",
+        ),
+        (
+            [
+                ("Sc", individual, bodypart, coord)
+                for individual, bodypart in [("m1", "nose"), ("m1", "tail"), ("m2", "nose")]
+                for coord in ("x", "y")
+            ],
+            "pairs",
+        ),
+    ],
+    ids=["several_scorers", "ragged"],
+)
+def test_a_header_with_no_descriptor_has_no_model(columns: list[tuple[str, ...]], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        _long(columns, [[1.0] * len(columns)], FLAT[:1], MULTI_ANIMAL_LEVELS)
 
 
 def test_a_likelihood_is_kept_when_every_keypoint_stores_one() -> None:
     labels = _single_animal([[1.0, 2.0, 0.5, 3.0, 4.0, 0.25]], FLAT[:1], coords=("x", "y", "likelihood"))
 
-    assert labels.data_fields.has_likelihood
+    assert labels.descriptor.data_fields.has_likelihood
     assert labels.to_long_df()["likelihood"].tolist() == [0.5, 0.25]
 
 
@@ -93,7 +152,7 @@ def test_an_integer_frame_part_becomes_text() -> None:
 def test_a_header_with_no_rows_is_a_model_holding_the_headers_keypoints() -> None:
     labels = _single_animal([], pd.Index([], dtype=object))
 
-    assert [keypoint.bodypart for keypoint in labels.identifiers] == ["nose", "tail"]
+    assert labels.descriptor.bodyparts == ("nose", "tail")
     assert labels.to_long_df().empty
     assert labels.to_arrays().xy.shape == (0, 2, 2)
 
