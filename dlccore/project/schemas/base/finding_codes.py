@@ -270,6 +270,12 @@ class LabeledDataFindingCode(FindingCode):
         Severity.ERROR,
         ("level_names",),
     )
+    LABELED_DATA_SEVERAL_SCORERS = (
+        "LABELED_DATA_SEVERAL_SCORERS",
+        "A labels file's header names several scorers.",
+        Severity.ERROR,
+        ("scorers",),
+    )
     LABELED_DATA_COORDS_UNRECOGNISED = (
         "LABELED_DATA_COORDS_UNRECOGNISED",
         "Keypoints whose coordinates are not exactly x, y and optionally likelihood, so no labels can be read from "
@@ -334,8 +340,8 @@ class LabeledDataFindingCode(FindingCode):
     )
     LABELED_DATA_KEYPOINT_MISSING = (
         "LABELED_DATA_KEYPOINT_MISSING",
-        "Individuals lack a bodypart another individual of the same scorer has.",
-        Severity.WARNING,
+        "Individuals column lacks a bodypart another individual of the same scorer has.",
+        Severity.ERROR,
         ("missing",),
     )
     LABELED_DATA_INDIVIDUAL_EMPTY = (
