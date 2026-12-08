@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from pydantic import JsonValue
 
-from dlccore.io.labeled_data import KeypointIdentifier, LabeledDataFile
+from dlccore.io.labeled_data import LabeledDataFile
 from dlccore.io.labeled_data._checks.file import (
     frame_absorbed_into_index_names,
     frames_of_other_depth,
@@ -25,11 +25,14 @@ from dlccore.io.labeled_data._checks.file import (
     keypoints_missing_likelihood,
     keypoints_with_unrecognised_coords,
     legacy_h5_key,
+    missing_keypoints,
     non_numeric_columns,
     row_index_is_unrecognised,
+    several_scorers,
     unknown_h5_key,
     unread_h5_keys,
 )
+from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifier
 from dlccore.project.content.labeled_data.report import Report, finding
 from dlccore.project.schemas.base.finding_codes import LabeledDataFindingCode as Code
 from dlccore.project.schemas.base.findings import Finding
@@ -37,7 +40,7 @@ from dlccore.project.schemas.locations import Location
 
 
 def keypoint_evidence(keypoint: KeypointIdentifier) -> dict[str, JsonValue]:
-    """A keypoint as evidence: its scorer, individual (``None`` without an individuals level) and bodypart."""
+    """A keypoint as evidence, as stored: scorer, individual (``None`` without an individuals level) and bodypart."""
 
     return {"scorer": keypoint.scorer, "individual": keypoint.individual, "bodypart": keypoint.bodypart}
 
@@ -65,6 +68,16 @@ def _header(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
         return ()
     level_names: list[JsonValue] = [None if name is None else str(name) for name in data._raw_header.level_names]
     return finding(Code.LABELED_DATA_HEADER_UNRECOGNISED, data, at, level_names=level_names)
+
+
+def _several_scorers(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
+    scorers: list[JsonValue] = list(several_scorers(data._raw_header))
+    return finding(Code.LABELED_DATA_SEVERAL_SCORERS, data, at, scorers=scorers) if scorers else ()
+
+
+def _missing(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
+    missing: list[JsonValue] = [keypoint_evidence(keypoint) for keypoint in missing_keypoints(data._raw_header)]
+    return finding(Code.LABELED_DATA_KEYPOINT_MISSING, data, at, missing=missing) if missing else ()
 
 
 def _coords(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
@@ -130,6 +143,8 @@ REPORTS: tuple[Report, ...] = (
     Report(legacy_h5_key, Code.LABELED_DATA_H5_LEGACY_KEY, _legacy_key),
     Report(unknown_h5_key, Code.LABELED_DATA_H5_UNKNOWN_KEY, _unknown_key),
     Report(header_is_unrecognised, Code.LABELED_DATA_HEADER_UNRECOGNISED, _header),
+    Report(several_scorers, Code.LABELED_DATA_SEVERAL_SCORERS, _several_scorers),
+    Report(missing_keypoints, Code.LABELED_DATA_KEYPOINT_MISSING, _missing),
     Report(keypoints_with_unrecognised_coords, Code.LABELED_DATA_COORDS_UNRECOGNISED, _coords),
     Report(keypoints_missing_likelihood, Code.LABELED_DATA_LIKELIHOOD_PARTIAL, _partial_likelihood),
     Report(non_numeric_columns, Code.LABELED_DATA_VALUES_NOT_NUMERIC, _not_numeric),

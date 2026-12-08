@@ -74,11 +74,11 @@ def test_every_file_read_is_reported_and_only_a_file_with_a_model_gets_model_rep
         return _stand_in(at, data)
 
     def model_report(data: LabeledDataFile, labels: LabeledData, at: Location) -> tuple[Finding, ...]:
-        assert labels.to_arrays().identifiers
+        assert labels.to_arrays().descriptor.keypoints()
         return _stand_in(at, data)
 
     monkeypatch.setattr(file, "REPORTS", (Report(file_checks.unread_h5_keys, STAND_IN, file_report),))
-    monkeypatch.setattr(model, "REPORTS", (Report(model_checks.missing_keypoints, STAND_IN, model_report),))
+    monkeypatch.setattr(model, "REPORTS", (Report(model_checks.likelihood_in_human_labels, STAND_IN, model_report),))
 
     assert _codes(_project_with(valid_project, write)) == ["stand_in"] * (2 if model_runs else 1)
 
@@ -98,7 +98,7 @@ def _public_checks() -> list[Callable[..., object]]:
 
 def test_the_public_checks_are_found() -> None:
     # Control: an empty list would let the completeness test below pass by checking nothing.
-    assert {file_checks.unread_h5_keys, model_checks.missing_keypoints} <= set(_public_checks())
+    assert {file_checks.unread_h5_keys, model_checks.likelihood_in_human_labels} <= set(_public_checks())
 
 
 def test_every_check_is_reported_by_exactly_one_code() -> None:
@@ -138,6 +138,11 @@ CASES: list[tuple[str, Callable[[Path], None], LabeledDataFindingCode]] = [
     ("multi_key", lambda p: shutil.copy(FIXTURES_DIR / "ambiguous_multi_key.h5", p), Code.LABELED_DATA_H5_MULTI_KEY),
     ("legacy_key", lambda p: _h5(p, _frame(XY), key="keypoints"), Code.LABELED_DATA_H5_LEGACY_KEY),
     ("unknown_key", lambda p: _h5(p, _frame(XY), key="labels"), Code.LABELED_DATA_H5_UNKNOWN_KEY),
+    (
+        "several_scorers",
+        lambda p: _h5(p, _frame([*XY, ("Other", "nose", "x"), ("Other", "nose", "y")])),
+        Code.LABELED_DATA_SEVERAL_SCORERS,
+    ),
     ("coords", lambda p: _h5(p, _frame([*XY, ("Sc", "nose", "z")])), Code.LABELED_DATA_COORDS_UNRECOGNISED),
     (
         "partial_likelihood",
