@@ -334,11 +334,11 @@ def _rewrite(source: Path, tmp_path: Path, *, move_one_point: bool = False) -> P
     if move_one_point:
         long = table.to_long_df()
         long.loc[np.flatnonzero(long["x"].notna())[0], "x"] += 1.0
-        table = LabeledData.from_long_df(long)
+        table = LabeledData.from_long_df(long, descriptor=table.descriptor)
 
     # Human labels never carry a likelihood, so labels that have one are rewritten as machine labels.
     human = f"CollectedData_{_FIXTURE_SCORER}.h5"
-    target = tmp_path / ("machinelabels-iter0.h5" if table.data_fields.has_likelihood else human)
+    target = tmp_path / ("machinelabels-iter0.h5" if table.descriptor.data_fields.has_likelihood else human)
     write_labeled_data(table, target, replaces=None)
     return target
 
