@@ -16,7 +16,10 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 from enum import Enum
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
+
+if TYPE_CHECKING:
+    from dlccore.config import ProjectConfig
 
 # Keypoint data: always x and y, and a likelihood for models
 # NOTE: 3D support is obviously missing
@@ -152,6 +155,31 @@ class LabeledDataDescriptor:
                 f"{UNIQUE_BODYPARTS_INDIVIDUAL!r} cannot name an individual; DeepLabCut's wide format uses it for "
                 "unique bodyparts, which are listed in unique_bodyparts."
             )
+
+    @classmethod
+    def from_config(cls, config: ProjectConfig) -> LabeledDataDescriptor:
+        """The human labels a project's config describes: its scorer and keypoints, and ``x, y`` per keypoint.
+
+        Multi-animal projects take ``individuals``, ``multianimalbodyparts`` and ``uniquebodyparts``; single-animal
+        projects take ``bodyparts``.
+
+        Raises:
+            ValueError: If a multi-animal project lists no individuals, or the config describes no valid labels
+                (see ``__post_init__``).
+        """
+
+        data_fields = KeypointDataFields.make_2d(with_likelihood=False)
+        if not config.multianimalproject:
+            return cls(scorer=config.scorer, bodyparts=tuple(config.bodyparts), data_fields=data_fields)
+        if not config.individuals:
+            raise ValueError("The multi-animal project lists no individuals.")
+        return cls(
+            scorer=config.scorer,
+            bodyparts=tuple(config.multianimalbodyparts),
+            individuals=tuple(config.individuals),
+            unique_bodyparts=tuple(config.uniquebodyparts),
+            data_fields=data_fields,
+        )
 
     @property
     def multi_animal(self) -> bool:

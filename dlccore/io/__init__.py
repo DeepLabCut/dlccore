@@ -13,7 +13,7 @@
 
 Paths in, typed results out.
 
-Should not import from ``dlccore``.
+Imports nothing from ``dlccore`` outside io and ``dlccore.config``: reading ``config.yaml`` is I/O too.
 Each file kind's reader is imported from a dedicated module,
 to avoid loading dependencies eagerly.
 """
