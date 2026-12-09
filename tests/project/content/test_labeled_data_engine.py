@@ -198,23 +198,45 @@ def test_every_code_reported_in_this_package_is_tested() -> None:
     assert {report.code for report in (*file.REPORTS, *model.REPORTS)} == tested | flipped
 
 
+def _sa(*keypoints: tuple[object, object]) -> pd.MultiIndex:
+    return pd.MultiIndex.from_tuples(
+        [(*keypoint, coord) for keypoint in keypoints for coord in ("x", "y")], names=["scorer", "bodyparts", "coords"]
+    )
+
+
+def _ma(*keypoints: tuple[str, str, str]) -> pd.MultiIndex:
+    return pd.MultiIndex.from_tuples(
+        [(*keypoint, coord) for keypoint in keypoints for coord in ("x", "y")],
+        names=["scorer", "individuals", "bodyparts", "coords"],
+    )
+
+
+# Headers with no model that no check reports yet, each owed its own check and code.
+UNREPORTED_NO_MODEL_HEADERS = {
+    # Neither text nor an integer, which would be read as text.
+    "float_bodypart": _sa(("Sc", 0.5), ("Sc", 1.5)),
+    "empty_scorer": _sa(("", "nose")),
+    "bodypart_also_unique": _ma(("Sc", "m1", "nose"), ("Sc", "single", "nose")),
+    "unique_without_individuals": _ma(("Sc", "single", "led")),
+    "no_keypoints": _sa(),
+}
+
+
 @pytest.mark.xfail(
-    reason="not every way the model can fail to build is a file check: a bodypart level that is not text passes "
-    "every check, the model raises, and validate_labeled_data_file returns no finding saying why",
+    reason="not every way the model can fail to build is a file check: each header here passes every check, the "
+    "model raises, and validate_labeled_data_file returns no finding saying why",
     raises=AssertionError,
     strict=True,
 )
-def test_a_file_whose_model_cannot_be_built_has_a_file_check_saying_why(tmp_path: Path) -> None:
-    stored = pd.read_hdf(FIXTURES_DIR / "single_animal_human.h5")
-    numbered = {name: i for i, name in enumerate(stored.columns.get_level_values("bodyparts").unique())}
-    stored.columns = pd.MultiIndex.from_tuples(
-        [(scorer, numbered[bodypart], coord) for scorer, bodypart, coord in stored.columns],
-        names=stored.columns.names,
+@pytest.mark.parametrize("header", UNREPORTED_NO_MODEL_HEADERS.values(), ids=UNREPORTED_NO_MODEL_HEADERS.keys())
+def test_a_file_whose_model_cannot_be_built_has_a_file_check_saying_why(tmp_path: Path, header: pd.MultiIndex) -> None:
+    stored = pd.DataFrame(
+        [[1.0] * len(header)], index=pd.MultiIndex.from_tuples([("labeled-data", "s1", "img0.png")]), columns=header
     )
     path = tmp_path / "CollectedData_Sc.h5"
     stored.to_hdf(path, key="df_with_missing", mode="w")
     data = read_labeled_data(path)
-    with pytest.raises(ValueError, match="bodypart"):  # control: the model cannot be built
+    with pytest.raises(ValueError):  # control: the model cannot be built
         _ = data.labeled_data
 
     at = node_location(HUMAN_LABELS.schema_id, Path("labeled-data", "s1", path.name))
