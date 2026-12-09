@@ -21,7 +21,13 @@ from typing import TYPE_CHECKING, Literal
 import numpy as np
 import pandas as pd
 
-from dlccore.io.labeled_data.model import FramePath, KeypointName, LabeledDataDescriptor
+from dlccore.io.labeled_data.model import (
+    LIKELIHOOD_COORD,
+    POSITION_COORDS,
+    FramePath,
+    KeypointName,
+    LabeledDataDescriptor,
+)
 
 if TYPE_CHECKING:
     from dlccore.io.labeled_data.arrays.from_long import LabeledDataArrays
@@ -97,6 +103,38 @@ class LabeledData:
         empty |= {name: pd.Series([], dtype="int64") for name in ORDER_COLUMNS}
 
         return cls(pd.DataFrame(empty), descriptor)
+
+    @classmethod
+    def from_arrays(cls, arrays: LabeledDataArrays) -> LabeledData:
+        """Labels holding the arrays' values: the inverse of ``to_arrays()``.
+
+        Args:
+            arrays: Frames, descriptor and values; NaN where unlabeled.
+
+        Raises:
+            ValueError: If a frame is not ``(folder, dataset, image)``, or a frame part is not text.
+        """
+
+        if wrong := next((frame for frame in arrays.frames if len(frame) != len(FRAME_COLUMNS)), None):
+            raise ValueError(f"Frame {wrong} has {len(wrong)} parts; a frame is {FRAME_COLUMNS}.")
+
+        keypoints = arrays.descriptor.keypoints()
+        frame_index = np.repeat(np.arange(len(arrays.frames), dtype="int64"), len(keypoints))
+        keypoint_index = np.tile(np.arange(len(keypoints), dtype="int64"), len(arrays.frames))
+
+        def text(values: Sequence[str | None]) -> pd.Categorical:
+            categories = pd.Index(list(dict.fromkeys(v for v in values if v is not None)), dtype=object)
+            return pd.Categorical(values, categories=categories)
+
+        df = {name: text([frame[i] for frame in arrays.frames])[frame_index] for i, name in enumerate(FRAME_COLUMNS)}
+        identities = identity_values(keypoints, multi_animal=arrays.descriptor.multi_animal)
+        df |= {name: text(values)[keypoint_index] for name, values in identities.items()}
+        df |= {name: arrays.xy[..., i].astype("float64").ravel() for i, name in enumerate(POSITION_COORDS)}
+        if arrays.likelihood is not None:
+            df[LIKELIHOOD_COORD] = arrays.likelihood.astype("float64").ravel()
+        df |= {"frame_index": frame_index, "keypoint_index": keypoint_index}
+
+        return cls(pd.DataFrame(df), arrays.descriptor)
 
     @classmethod
     def from_wide_df(cls, df: pd.DataFrame) -> LabeledData:
