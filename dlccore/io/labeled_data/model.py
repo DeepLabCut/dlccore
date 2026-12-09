@@ -13,18 +13,67 @@
 
 from __future__ import annotations
 
+import logging
+import warnings
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, NamedTuple
 
+import numpy as np
+
 if TYPE_CHECKING:
     from dlccore.config import ProjectConfig
+
+logger = logging.getLogger(__name__)
 
 # Keypoint data: always x and y, and a likelihood for models
 # NOTE: 3D support is obviously missing
 POSITION_COORDS = ("x", "y")
 LIKELIHOOD_COORD = "likelihood"
+
+# Value dtypes labels hold as stored: pandas' default, and the float32 of older DeepLabCut files.
+CORE_LABELS_DTYPES = (np.dtype("float64"), np.dtype("float32"))
+# Value dtypes labels read: the active ones as stored, the others as float64 (see ``value_dtype``).
+# Any other is refused.
+SUPPORTED_DTYPES = (
+    *CORE_LABELS_DTYPES,
+    np.dtype("float16"),
+    *(np.dtype(name) for name in ("int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64")),
+)
+
+
+def value_dtype(stored: Iterable[np.dtype], *, what: str = "Values") -> np.dtype:
+    """Return the dtype for one coordinate (x, y or likelihood), based on the existing stored dtypes.
+
+    - One of ``ACTIVE_DTYPES``: kept.
+    - Other ``SUPPORTED_DTYPES``, or two active ones mixed: read as float64, logged; float16 with a warning.
+    - No dtype (a coordinate with no values): float64.
+
+    Args:
+        stored: The dtypes the coordinate's values are stored with, e.g. one per column.
+        what: Names the values in the messages, e.g. ``"Coordinate 'x'"``; ``"Values"`` if not given.
+
+    Raises:
+        ValueError: Not one of ``SUPPORTED_DTYPES``, e.g. longdouble, complex or bool.
+    """
+
+    found = sorted({np.dtype(dtype) for dtype in stored}, key=str)
+    names = [str(dtype) for dtype in found]
+    if refused := [name for dtype, name in zip(found, names, strict=True) if dtype not in SUPPORTED_DTYPES]:
+        raise ValueError(f"{what}: stored as {refused}; labels read {[str(dtype) for dtype in SUPPORTED_DTYPES]}.")
+    if not found:
+        return np.dtype("float64")
+    if len(found) == 1 and found[0] in CORE_LABELS_DTYPES:
+        return found[0]
+
+    if np.dtype("float16") in found:
+        warnings.warn(f"{what}: stored as {names}; read as float64.", stacklevel=3)
+    else:
+        logger.info("%s: stored as %s; read as float64.", what, names)
+    return np.dtype("float64")
+
 
 # In multi-animal project, this denotes keypoints that do not belong to any individual.
 # Extra caution is needed as this is a sentinel value, make sure to treat it accordingly.

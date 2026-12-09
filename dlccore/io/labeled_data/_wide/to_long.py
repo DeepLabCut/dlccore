@@ -41,7 +41,7 @@ from dlccore.io.labeled_data.long.model import (
     LabeledData,
     identity_values,
 )
-from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS
+from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS, value_dtype
 
 
 def wide_to_long(
@@ -51,7 +51,8 @@ def wide_to_long(
 ) -> LabeledData:
     """Convert a wide DataFrame, already classified, to ``LabeledData``: one row per frame and keypoint.
 
-    Values are copied as stored. A frame path part stored as an integer (e.g. a folder named ``2019``) becomes
+    Values are copied as stored; each coordinate's type is chosen by ``value_dtype``. A frame path part stored as an
+    integer (e.g. a folder named ``2019``) becomes
     text, as DeepLabCut's ``guarantee_multiindex_rows`` does; ``row_index`` itself is not changed.
     Same as a name in the header (``descriptor_of``).
 
@@ -68,6 +69,7 @@ def wide_to_long(
             - A keypoint's coordinates are not ``x``, ``y`` and optionally ``likelihood``;
             - Some keypoints have a likelihood and others do not;
             - A value column is not numeric;
+            - A coordinate's values are of a type labels do not read (see ``value_dtype``);
             - The header has no descriptor (see ``descriptor_of``), e.g. several scorers or a ragged header.
     """
 
@@ -93,7 +95,11 @@ def wide_to_long(
 
     def values(coordinate: str) -> np.ndarray:
         # Frame-major, matching the row order below.
-        return df.iloc[:, [position[coordinate] for position in positions]].to_numpy(dtype=float).reshape(-1)
+        block = df.iloc[:, [position[coordinate] for position in positions]]
+        if block.empty:  # No values to keep a type for; a header-only table's columns are often object.
+            return np.empty(0, dtype="float64")
+        dtype = value_dtype(block.dtypes, what=f"Coordinate {coordinate!r}")
+        return block.to_numpy(dtype=dtype).reshape(-1)
 
     long = {name: _expanded([frame[i] for frame in frames], repeat=n_keypoints) for i, name in enumerate(FRAME_COLUMNS)}
     long |= {
