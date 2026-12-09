@@ -358,6 +358,41 @@ def test_selecting_a_frame_that_is_not_there_or_twice_is_refused(positions: list
         _labels().select(frame_positions=positions)
 
 
+@pytest.mark.parametrize(
+    ("multi", "unique", "likelihood"),
+    [(False, False, False), (False, False, True), (True, False, False), (True, True, True)],
+    ids=["single", "single_likelihood", "multi", "multi_unique_likelihood"],
+)
+def test_labels_from_their_arrays_are_the_same_labels(*, multi: bool, unique: bool, likelihood: bool) -> None:
+    labels = _labels(multi=multi, unique=unique, likelihood=likelihood)
+
+    rebuilt = LabeledData.from_arrays(labels.to_arrays())
+
+    assert rebuilt.descriptor == labels.descriptor
+    pd.testing.assert_frame_equal(rebuilt.to_long_df(), labels.to_long_df())
+
+
+def test_arrays_with_no_frames_are_labels_without_frames() -> None:
+    labels = LabeledData.without_frames(_descriptor(multi=True, unique=True, likelihood=True))
+
+    rebuilt = LabeledData.from_arrays(labels.to_arrays())
+
+    assert rebuilt.descriptor == labels.descriptor
+    pd.testing.assert_frame_equal(rebuilt.to_long_df(), labels.to_long_df())
+
+
+@pytest.mark.parametrize(
+    ("frame", "message"),
+    [(("s1", "img0.png"), "has 2 parts"), (("labeled-data", "s1", 0), "must be categorical with text categories")],
+    ids=["two_parts", "number"],
+)
+def test_arrays_whose_frames_are_not_text_paths_are_refused(frame: tuple[object, ...], message: str) -> None:
+    arrays = _labels().to_arrays()
+
+    with pytest.raises(ValueError, match=message):
+        LabeledData.from_arrays(replace(arrays, frames=(FRAME_0, frame)))
+
+
 def test_the_long_format_changes_only_with_its_version() -> None:
     held = _labels(multi=True, likelihood=True).to_long_df()
 

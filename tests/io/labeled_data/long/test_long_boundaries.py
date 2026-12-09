@@ -49,6 +49,7 @@ def test_the_public_surface_is_pinned() -> None:
     public = {name for name in dir(LabeledData) if not name.startswith("_")}
 
     assert public == {
+        "from_arrays",
         "from_long_df",
         "from_wide_df",
         "descriptor",
