@@ -22,11 +22,13 @@ import numpy as np
 import pandas as pd
 
 from dlccore.io.labeled_data.model import (
+    CORE_LABELS_DTYPES,
     LIKELIHOOD_COORD,
     POSITION_COORDS,
     FramePath,
     KeypointName,
     LabeledDataDescriptor,
+    value_dtype,
 )
 
 if TYPE_CHECKING:
@@ -108,11 +110,14 @@ class LabeledData:
     def from_arrays(cls, arrays: LabeledDataArrays) -> LabeledData:
         """Labels holding the arrays' values: the inverse of ``to_arrays()``.
 
+        Each array's type is chosen by ``value_dtype``.
+
         Args:
             arrays: Frames, descriptor and values; NaN where unlabeled.
 
         Raises:
-            ValueError: If a frame is not ``(folder, dataset, image)``, or a frame part is not text.
+            ValueError: If a frame is not ``(folder, dataset, image)``, a frame part is not text, or an array's type
+                is one labels do not read (see ``value_dtype``).
         """
 
         if wrong := next((frame for frame in arrays.frames if len(frame) != len(FRAME_COLUMNS)), None):
@@ -129,9 +134,11 @@ class LabeledData:
         df = {name: text([frame[i] for frame in arrays.frames])[frame_index] for i, name in enumerate(FRAME_COLUMNS)}
         identities = identity_values(keypoints, multi_animal=arrays.descriptor.multi_animal)
         df |= {name: text(values)[keypoint_index] for name, values in identities.items()}
-        df |= {name: arrays.xy[..., i].astype("float64").ravel() for i, name in enumerate(POSITION_COORDS)}
+        xy_dtype = value_dtype([arrays.xy.dtype], what="Coordinates 'x', 'y'")
+        df |= {name: arrays.xy[..., i].astype(xy_dtype).ravel() for i, name in enumerate(POSITION_COORDS)}
         if arrays.likelihood is not None:
-            df[LIKELIHOOD_COORD] = arrays.likelihood.astype("float64").ravel()
+            likelihood_dtype = value_dtype([arrays.likelihood.dtype], what="Coordinate 'likelihood'")
+            df[LIKELIHOOD_COORD] = arrays.likelihood.astype(likelihood_dtype).ravel()
         df |= {"frame_index": frame_index, "keypoint_index": keypoint_index}
 
         return cls(pd.DataFrame(df), arrays.descriptor)
@@ -250,8 +257,10 @@ def _checked(df: pd.DataFrame, descriptor: LabeledDataDescriptor) -> pd.DataFram
             row = df.index[df[column].isna()][0]
             raise ValueError(f"Column {column!r} is missing at row {row}; every row names its frame and keypoint.")
     for column in value_columns:
-        if df[column].dtype != "float64":
-            raise ValueError(f"Column {column!r} is {df[column].dtype}; it must be float64.")
+        if df[column].dtype not in CORE_LABELS_DTYPES:
+            raise ValueError(
+                f"Column {column!r} is {df[column].dtype}; it must be one of {[str(d) for d in CORE_LABELS_DTYPES]}."
+            )
     for column in ORDER_COLUMNS:
         if df[column].dtype != "int64":
             raise ValueError(f"Column {column!r} is {df[column].dtype}; it must be int64.")

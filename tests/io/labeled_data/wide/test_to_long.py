@@ -10,6 +10,9 @@
 #
 
 
+import logging
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -216,3 +219,81 @@ def test_a_likelihood_on_some_keypoints_only_has_no_model() -> None:
 def test_an_unrecognised_header_has_no_model() -> None:
     with pytest.raises(ValueError, match="Header levels"):
         _long([("Sc", "nose", "x")], [[1.0]], FLAT[:1], ["scorer", "bodypart", "coord"])
+
+
+def _stored_as(
+    dtypes: dict[tuple[str, str], str], coords: tuple[str, ...] = ("x", "y"), *, missing: bool = True
+) -> pd.DataFrame:
+    """Single-animal labels, two frames, every column float64 unless ``dtypes`` gives ``(bodypart, coord)`` another.
+
+    The second frame is unlabeled (NaN) when ``missing``; integers cannot hold NaN.
+    """
+    columns = [("Sc", bodypart, coord) for bodypart in ("nose", "tail") for coord in coords]
+    rows = [[1.0 + i for i in range(len(columns))], [np.nan if missing else 0.0] * len(columns)]
+    df = pd.DataFrame(rows, columns=pd.MultiIndex.from_tuples(columns, names=SINGLE_ANIMAL_LEVELS), index=FLAT)
+    if "likelihood" in coords:
+        df.iloc[0, 2::3] = 0.5
+    return df.astype({("Sc", *key): dtype for key, dtype in dtypes.items()})
+
+
+def _every(coord: str, dtype: str) -> dict[tuple[str, str], str]:
+    return {(bodypart, coord): dtype for bodypart in ("nose", "tail")}
+
+
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+def test_a_float32_or_float64_coordinate_is_held_as_stored(dtype: str, caplog: pytest.LogCaptureFixture) -> None:
+    stored = _stored_as(_every("x", dtype) | _every("y", dtype))
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        labels = wide_df_to_long(stored)
+
+    assert [str(t) for t in labels.to_long_df()[["x", "y"]].dtypes] == [dtype, dtype]
+    assert labels.to_arrays().xy.dtype == dtype
+    # Frames come back as path parts; columns, values and their types as stored.
+    pd.testing.assert_frame_equal(
+        labels.to_wide_df().reset_index(drop=True), stored.reset_index(drop=True), check_exact=True
+    )
+    assert not caplog.records
+
+
+def test_each_coordinate_keeps_its_own_float_type() -> None:
+    """Float32 coordinates beside a float64 likelihood, as a likelihood added later can be."""
+    stored = _stored_as(_every("x", "float32") | _every("y", "float32"), coords=("x", "y", "likelihood"))
+
+    labels = wide_df_to_long(stored)
+
+    assert [str(t) for t in labels.to_long_df()[["x", "y", "likelihood"]].dtypes] == ["float32", "float32", "float64"]
+    assert labels.to_arrays().likelihood.dtype == "float64"
+    # Frames come back as path parts; columns, values and their types as stored.
+    pd.testing.assert_frame_equal(
+        labels.to_wide_df().reset_index(drop=True), stored.reset_index(drop=True), check_exact=True
+    )
+
+
+@pytest.mark.parametrize(
+    "dtypes",
+    [_every("x", "int64") | _every("y", "int64"), {("nose", "x"): "float32"}],
+    ids=["integers", "float32_and_float64_mixed"],
+)
+def test_other_stored_types_are_read_as_float64_and_mentioned(
+    dtypes: dict[tuple[str, str], str], caplog: pytest.LogCaptureFixture
+) -> None:
+    stored = _stored_as(dtypes, missing="int64" not in dtypes.values())
+
+    with caplog.at_level(logging.INFO), warnings.catch_warnings():
+        warnings.simplefilter("error")
+        labels = wide_df_to_long(stored)
+
+    assert [str(t) for t in labels.to_long_df()[["x", "y"]].dtypes] == ["float64", "float64"]
+    np.testing.assert_array_equal(labels.to_arrays().xy[0], stored.iloc[0].to_numpy(dtype=float).reshape(2, 2))
+    assert "Coordinate 'x': stored as" in caplog.text and "read as float64" in caplog.text
+
+
+def test_a_float_type_labels_are_not_held_as_is_widened_with_a_warning() -> None:
+    stored = _stored_as(_every("x", "float16") | _every("y", "float16"))
+
+    with pytest.warns(UserWarning, match=r"stored as \['float16'\]; read as float64"):
+        labels = wide_df_to_long(stored)
+
+    assert [str(t) for t in labels.to_long_df()[["x", "y"]].dtypes] == ["float64", "float64"]

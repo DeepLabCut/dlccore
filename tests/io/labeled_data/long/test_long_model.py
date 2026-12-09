@@ -9,7 +9,9 @@
 # Licensed under GNU Lesser General Public License v3.0
 #
 
+import logging
 import re
+import warnings
 from collections.abc import Callable
 from dataclasses import FrozenInstanceError, replace
 
@@ -198,7 +200,7 @@ def _two_indices_one_keypoint(df: pd.DataFrame) -> pd.DataFrame:
         (_text_as_object, "categorical"),
         (_numeric_categories, "categorical"),
         (_missing_text, "missing at row 0"),
-        (_integer_values, "float64"),
+        (_integer_values, "it must be one of"),
         (_float_order, "int64"),
         (_row_missing, re.escape("missing (1, 1)")),
         (_row_repeated, re.escape("repeated (0, 0)")),
@@ -391,6 +393,52 @@ def test_arrays_whose_frames_are_not_text_paths_are_refused(frame: tuple[object,
 
     with pytest.raises(ValueError, match=message):
         LabeledData.from_arrays(replace(arrays, frames=(FRAME_0, frame)))
+
+
+def test_float32_arrays_give_float32_labels() -> None:
+    arrays = _labels(likelihood=True).to_arrays()
+    as_float32 = replace(arrays, xy=arrays.xy.astype("float32"), likelihood=arrays.likelihood.astype("float32"))
+
+    rebuilt = LabeledData.from_arrays(as_float32)
+
+    assert [str(t) for t in rebuilt.to_long_df()[["x", "y", "likelihood"]].dtypes] == ["float32"] * 3
+    assert rebuilt.to_arrays().xy.dtype == "float32"
+
+
+def test_selecting_frames_keeps_the_float_type() -> None:
+    arrays = _labels().to_arrays()
+    labels = LabeledData.from_arrays(replace(arrays, xy=arrays.xy.astype("float32")))
+
+    assert labels.select(frame_positions=[0]).to_arrays().xy.dtype == "float32"
+
+
+def test_integer_arrays_are_read_as_float64_and_mentioned(caplog: pytest.LogCaptureFixture) -> None:
+    arrays = _labels().to_arrays()
+    as_integers = replace(arrays, xy=np.nan_to_num(arrays.xy).astype("int64"))
+
+    with caplog.at_level(logging.INFO), warnings.catch_warnings():
+        warnings.simplefilter("error")
+        rebuilt = LabeledData.from_arrays(as_integers)
+
+    assert rebuilt.to_arrays().xy.dtype == "float64"
+    assert "Coordinates 'x', 'y': stored as ['int64']; read as float64." in caplog.text
+
+
+def test_float16_arrays_are_widened_with_a_warning() -> None:
+    arrays = _labels().to_arrays()
+
+    with pytest.warns(UserWarning, match=r"stored as \['float16'\]; read as float64"):
+        rebuilt = LabeledData.from_arrays(replace(arrays, xy=arrays.xy.astype("float16")))
+
+    assert rebuilt.to_arrays().xy.dtype == "float64"
+
+
+@pytest.mark.parametrize("dtype", ["complex128", "bool"])
+def test_arrays_of_a_type_labels_do_not_read_are_refused(dtype: str) -> None:
+    arrays = _labels().to_arrays()
+
+    with pytest.raises(ValueError, match=rf"stored as \['{dtype}'\]"):
+        LabeledData.from_arrays(replace(arrays, xy=arrays.xy.astype(dtype)))
 
 
 def test_the_long_format_changes_only_with_its_version() -> None:

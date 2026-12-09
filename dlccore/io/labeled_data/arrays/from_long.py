@@ -37,9 +37,10 @@ class LabeledDataArrays:
         frames: The frames, in frame order.
         descriptor: Scorer, keypoints and data fields. Column ``k`` of each array is ``descriptor.keypoints()[k]``;
             ``descriptor.data_fields`` says whether ``likelihood`` is present.
-        xy: Shape ``(frames, keypoints, 2)``; values as stored, NaN where missing. ``per_individual()`` and
-            ``unique()`` split axis 1 without copying.
-        likelihood: Shape ``(frames, keypoints)``, NaN where missing; ``None`` when the labels store none.
+        xy: Shape ``(frames, keypoints, 2)``; values as stored, NaN where missing, one of ``ACTIVE_DTYPES`` as the
+            labels hold them. ``per_individual()`` and ``unique()`` split axis 1 without copying.
+        likelihood: Shape ``(frames, keypoints)``, NaN where missing, one of ``ACTIVE_DTYPES``; ``None`` when the labels
+            store none.
     """
 
     frames: tuple[FramePath, ...]
@@ -112,7 +113,7 @@ def long_to_arrays(labels: LabeledData) -> LabeledDataArrays:
     frames = labels.frames
 
     def values(coordinate: str) -> np.ndarray:
-        return long[coordinate].to_numpy(dtype=float, copy=True).reshape(n_frames, n_keypoints)
+        return long[coordinate].to_numpy(copy=True).reshape(n_frames, n_keypoints)
 
     xy = np.stack([values(coordinate) for coordinate in POSITION_COORDS], axis=-1)
     likelihood = values(LIKELIHOOD_COORD) if descriptor.data_fields.has_likelihood else None

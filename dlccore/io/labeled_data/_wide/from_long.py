@@ -54,5 +54,9 @@ def long_to_wide(labels: LabeledData) -> pd.DataFrame:
     )
     index = pd.MultiIndex.from_arrays([frames[name].astype(str).to_numpy() for name in FRAME_COLUMNS])
     values = long[list(coords)].to_numpy().reshape(n_frames, n_keypoints * len(coords))
+    wide = pd.DataFrame(values, index=index, columns=columns)
 
-    return pd.DataFrame(values, index=index, columns=columns)
+    dtypes = {coord: long[coord].dtype for coord in coords}
+    if len(set(dtypes.values())) > 1:
+        wide = wide.astype(dict(zip(columns, [dtypes[coord] for coord in coords] * n_keypoints, strict=True)))
+    return wide
