@@ -12,11 +12,12 @@
 """Labeled-data files. The public API is ``__all__``.
 
 ``__all__`` holds:
-- Model and views
+- File, model and views
 - Arrays view
 - Identity types
+- Reader and writer
 ``model`` holds concepts common to all formats.
-``_checks`` is internal to dlccore.
+``_checks`` is internal to dlccore; validation reports condition as findings.
 ``_wide``, DeepLabCut's stored table, is internal to dlccore:
 
 - ``_wide.header``: classifies the column header (``LabeledDataHeader``).
@@ -28,7 +29,8 @@
 Outside ``_wide``, labels are described by ``LabeledDataDescriptor``, which keeps unique bodyparts in
 ``unique_bodyparts`` and refuses ``"single"`` as an individual.
 
-Imports no format eagerly.
+Imports no format eagerly, so no format's dependencies load until a file is read or written, or that format is
+imported.
 """
 
 # Future formats to consider:
@@ -36,6 +38,7 @@ Imports no format eagerly.
 # - NPZ
 
 from dlccore.io.labeled_data.arrays.from_long import LabeledDataArrays
+from dlccore.io.labeled_data.file import LabeledDataFile, read_labeled_data, write_labeled_data
 from dlccore.io.labeled_data.long.model import LABELED_DATA_LONG_VERSION, LabeledData
 from dlccore.io.labeled_data.model import (
     BodypartScope,
@@ -54,4 +57,7 @@ __all__ = [
     "LabeledData",
     "LabeledDataArrays",
     "LabeledDataDescriptor",
+    "LabeledDataFile",
+    "read_labeled_data",
+    "write_labeled_data",
 ]

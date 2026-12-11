@@ -10,13 +10,23 @@
 #
 
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from dlccore.io.labeled_data import KeypointDataFields, LabeledData, LabeledDataArrays, LabeledDataDescriptor
+from dlccore.io.labeled_data import (
+    BodypartScope,
+    KeypointDataFields,
+    LabeledData,
+    LabeledDataArrays,
+    LabeledDataDescriptor,
+    read_labeled_data,
+)
 
+FIXTURES_DIR = Path(__file__).parents[2] / "fixtures" / "labeled_data"
+FIXTURES = sorted(path.name for path in FIXTURES_DIR.glob("*") if path.suffix in {".h5", ".csv"})
 FRAMES = (("labeled-data", "s1", "img0.png"), ("labeled-data", "s1", "img1.png"))
 DESCRIPTOR = LabeledDataDescriptor(
     scorer="Sc", bodyparts=("nose", "tail", "ear"), data_fields=KeypointDataFields.make_2d(with_likelihood=True)
@@ -58,6 +68,94 @@ def test_likelihood_is_present_exactly_when_the_data_fields_say_so(has_likelihoo
             descriptor=replace(DESCRIPTOR, data_fields=data_fields),
             likelihood=np.zeros((2, 3)) if has_likelihood else None,
         )
+
+
+def test_every_fixture_is_found() -> None:
+    # Control: an empty glob would let the parametrized tests below pass by running nothing.
+    assert len(FIXTURES) == 10
+
+
+@pytest.mark.parametrize("filename", FIXTURES)
+def test_the_arrays_equal_the_long_values_on_every_fixture(filename: str) -> None:
+    labels = read_labeled_data(FIXTURES_DIR / filename)
+    long = labels.labeled_data.to_long_df()
+
+    arrays = labels.labeled_data.to_arrays()
+
+    assert (arrays.frames, arrays.descriptor) == (labels.frames, labels.descriptor)
+    at = (long["frame_index"].to_numpy(), long["keypoint_index"].to_numpy())
+    np.testing.assert_array_equal(arrays.xy[at], long[["x", "y"]].to_numpy())
+    if "likelihood" in long.columns:
+        assert arrays.likelihood is not None
+        np.testing.assert_array_equal(arrays.likelihood[at], long["likelihood"].to_numpy())
+    else:
+        assert arrays.likelihood is None
+    # Control: NaN compares equal above, so an all-NaN view would pass without some labeled value.
+    assert arrays.labeled.any()
+
+
+@pytest.mark.parametrize("filename", FIXTURES)
+def test_every_fixture_yields_every_cell_in_its_table(filename: str) -> None:
+    labels = read_labeled_data(FIXTURES_DIR / filename)
+    xs = labels.to_raw_wide_df().xs("x", level="coords", axis=1)
+
+    arrays = labels.labeled_data.to_arrays()
+
+    assert arrays.xy.shape == (len(arrays.frames), len(arrays.descriptor.keypoints()), 2)
+    assert arrays.labeled.shape == arrays.xy.shape[:2]
+    assert int(arrays.labeled.sum()) == int(xs.notna().to_numpy().sum())
+
+
+def test_a_missing_pair_is_not_labeled_and_a_present_one_is_its_stored_value() -> None:
+    labels = read_labeled_data(FIXTURES_DIR / "single_animal_machine.h5")
+    frame_0, frame_3 = labels.to_raw_wide_df().iloc[0], labels.to_raw_wide_df().iloc[3]
+    arrays = labels.labeled_data.to_arrays()
+    nose, tail = range(len(arrays.descriptor.keypoints()))
+
+    assert not arrays.labeled[3, nose]
+    assert np.isnan(arrays.xy[3, nose]).all()
+    assert arrays.likelihood is not None
+    assert arrays.likelihood[3, nose] == frame_3[("Sc", "nose", "likelihood")]
+    assert arrays.labeled[0, tail]
+    assert tuple(arrays.xy[0, tail]) == tuple(frame_0[("Sc", "tailbase", c)] for c in ("x", "y"))
+
+
+def test_human_labels_have_no_likelihood() -> None:
+    arrays = read_labeled_data(FIXTURES_DIR / "single_animal_human.h5").labeled_data.to_arrays()
+
+    assert arrays.likelihood is None
+
+
+def test_unique_bodyparts_keep_their_scope_and_have_no_individual() -> None:
+    arrays = read_labeled_data(FIXTURES_DIR / "multi_animal_unique_bodyparts.h5").labeled_data.to_arrays()
+    keypoints = arrays.descriptor.keypoints()
+
+    unique = [k for k in keypoints if k.scope is BodypartScope.UNIQUE]
+    per_individual = [k for k in keypoints if k.scope is BodypartScope.INDIVIDUAL]
+
+    assert [k.bodypart for k in unique] == list(arrays.descriptor.unique_bodyparts)
+    assert all(k.individual is None for k in unique)
+    assert {k.individual for k in per_individual} == set(arrays.descriptor.individuals)
+    assert arrays.unique().shape[1] == len(unique) > 0
+
+
+def test_selected_frames_keep_the_descriptor() -> None:
+    arrays = read_labeled_data(FIXTURES_DIR / "single_animal_machine.h5").labeled_data.to_arrays()
+    assert arrays.likelihood is not None
+
+    first_frame = replace(arrays, frames=arrays.frames[:1], xy=arrays.xy[:1], likelihood=arrays.likelihood[:1])
+
+    assert first_frame.descriptor is arrays.descriptor
+
+
+def test_the_arrays_are_read_only() -> None:
+    arrays = read_labeled_data(FIXTURES_DIR / "single_animal_machine.h5").labeled_data.to_arrays()
+    assert arrays.likelihood is not None
+
+    with pytest.raises(ValueError, match="read-only"):
+        arrays.xy[0, 0, 0] = 0.0
+    with pytest.raises(ValueError, match="read-only"):
+        arrays.likelihood[0, 0] = 0.0
 
 
 def _with_coords(coords: list[str], values: list[object]) -> LabeledData:
