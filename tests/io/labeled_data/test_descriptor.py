@@ -55,6 +55,16 @@ def test_scope_tells_a_unique_bodypart_from_a_single_animal_bodypart() -> None:
     assert unique_led.scope is BodypartScope.UNIQUE
 
 
+def test_single_animal_labels_count_one_unnamed_individual() -> None:
+    assert SINGLE.individuals == ()  # control: the individual has no name
+    assert (SINGLE.n_individuals, SINGLE.n_bodyparts, SINGLE.n_unique_bodyparts) == (1, 2, 0)
+
+
+def test_multi_animal_counts_keep_unique_bodyparts_apart_from_bodyparts() -> None:
+    assert (MULTI.n_individuals, MULTI.n_bodyparts, MULTI.n_unique_bodyparts) == (2, 2, 1)
+    assert MULTI.n_individuals * MULTI.n_bodyparts + MULTI.n_unique_bodyparts == len(MULTI.keypoints())
+
+
 def test_multi_animal_labels_may_have_no_unique_bodyparts() -> None:
     descriptor = LabeledDataDescriptor(scorer="me", bodyparts=("nose",), individuals=("a", "b"), data_fields=HUMAN)
 

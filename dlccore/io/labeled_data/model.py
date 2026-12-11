@@ -187,6 +187,36 @@ class LabeledDataDescriptor:
 
         return bool(self.individuals)
 
+    @property
+    def n_individuals(self) -> int:
+        """Number of individuals in ``individuals``.
+
+        1 for single-animal labels.
+        Never use this to determine if the project is multi-animal.
+        Use ``multi_animal`` instead.
+        """
+
+        return len(self.individuals) if self.multi_animal else 1
+
+    @property
+    def n_bodyparts(self) -> int:
+        """Number of bodyparts for each individual.
+
+        Unique bodyparts not included.
+        """
+
+        return len(self.bodyparts)
+
+    @property
+    def n_unique_bodyparts(self) -> int:
+        """Number of unique bodyparts.
+
+        Multi-animal only, not tied to an individual.
+        0 for single-animal labels.
+        """
+
+        return len(self.unique_bodyparts)
+
     def keypoints(self) -> tuple[KeypointName, ...]:
         """Every keypoint, in the canonical order of tables and arrays.
 
