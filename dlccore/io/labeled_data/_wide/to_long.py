@@ -26,13 +26,11 @@ from dlccore.io.labeled_data._checks.file import (
     frames_of_other_depth,
     frames_with_unnamed_parts,
     has_no_frames,
-    header_is_unrecognised,
-    keypoints_missing_likelihood,
-    keypoints_with_unrecognised_coords,
     non_numeric_columns,
     row_index_is_unrecognised,
 )
-from dlccore.io.labeled_data._wide.header import LabeledDataHeader, descriptor_of, identifier_as_text
+from dlccore.io.labeled_data._wide.descriptor import descriptor_of, identifier_as_text
+from dlccore.io.labeled_data._wide.header import LabeledDataHeader
 from dlccore.io.labeled_data._wide.identifiers import wide_individual
 from dlccore.io.labeled_data._wide.row_index import LabeledDataRowIndex, frame_part_as_text
 from dlccore.io.labeled_data._wide.table import classify_wide_df
@@ -64,22 +62,18 @@ def wide_to_long(
     Raises:
         ValueError: On the first of these problems found:
 
-            - Invalid header or row index;
+            - Invalid row index;
             - A frame path is not three parts, or has a part that is neither text nor an integer;
-            - A keypoint's coordinates are not ``x``, ``y`` and optionally ``likelihood``;
-            - Some keypoints have a likelihood and others do not;
+            - The header has no descriptor (see ``descriptor_of``): unrecognised, several scorers, coordinates other
+              than ``x``, ``y`` and optionally ``likelihood``, a likelihood on some keypoints only, or ragged;
             - A value column is not numeric;
-            - A coordinate's values are of a type labels do not read (see ``value_dtype``);
-            - The header has no descriptor (see ``descriptor_of``), e.g. several scorers or a ragged header.
+            - A coordinate's values are of a type labels do not read (see ``value_dtype``).
     """
 
     frames = _frame_parts(row_index)
 
-    if header_is_unrecognised(header):
-        raise ValueError(f"Header levels {list(header.level_names)} are not a header DeepLabCut writes.")
-
-    stored = _value_positions(df, header)
     descriptor = descriptor_of(header)
+    stored = _value_positions(df, header)
 
     # Keypoints in the descriptor's order, whatever the header's; one scorer, so (individual, bodypart) is unique.
     # Names as the descriptor holds them: text.
@@ -127,19 +121,8 @@ def wide_df_to_long(df: pd.DataFrame) -> LabeledData:
 
 
 def _value_positions(df: pd.DataFrame, header: LabeledDataHeader) -> list[dict[str, int]]:
-    """Return each keypoint's column position per coordinate, in header order, or raise the first failed check."""
+    """Return each keypoint's column position per coordinate, in header order; raise if a value is not numeric."""
 
-    if unrecognised := keypoints_with_unrecognised_coords(header):
-        columns = unrecognised[0]
-        raise ValueError(
-            f"{columns.identifier} has coordinates {list(columns.coords)}; x, y and optionally likelihood are "
-            "needed, each once."
-        )
-    if lacking := keypoints_missing_likelihood(header):
-        stores = next(columns.identifier for columns in header.keypoints if LIKELIHOOD_COORD in columns.coords)
-        raise ValueError(
-            f"Some keypoints store a likelihood and others do not: {stores} does, {lacking[0].identifier} does not."
-        )
     if not_numeric := non_numeric_columns(df):
         raise ValueError(f"Value columns {list(not_numeric)} are not numeric.")
 
