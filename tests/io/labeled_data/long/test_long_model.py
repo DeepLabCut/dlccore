@@ -1,0 +1,447 @@
+#
+# DeepLabCut Toolbox (deeplabcut.org)
+# © A. & M.W. Mathis Labs
+# https://github.com/DeepLabCut/dlccore
+#
+# Contributors:
+# https://github.com/DeepLabCut/dlccore/graphs/contributors
+#
+# Licensed under GNU Lesser General Public License v3.0
+#
+
+import logging
+import re
+import warnings
+from collections.abc import Callable
+from dataclasses import FrozenInstanceError, replace
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from dlccore.io.labeled_data import KeypointDataFields, LabeledDataDescriptor
+from dlccore.io.labeled_data.long.model import LABELED_DATA_LONG_VERSION, LabeledData, unique_bodypart_rows
+
+TEXT_COLUMNS = ("folder", "dataset", "image", "individual", "bodypart")
+# What each long-format version holds, multi-animal with likelihood: columns in order, with their dtypes.
+LONG_FORMATS = {
+    "0.0": [
+        *((column, "category") for column in TEXT_COLUMNS),
+        ("x", "float64"),
+        ("y", "float64"),
+        ("likelihood", "float64"),
+        ("frame_index", "int64"),
+        ("keypoint_index", "int64"),
+    ],
+}
+
+
+def _descriptor(*, multi: bool = False, likelihood: bool = False, unique: bool = False) -> LabeledDataDescriptor:
+    return LabeledDataDescriptor(
+        scorer="Sc",
+        bodyparts=("nose", "tail"),
+        individuals=("mouse1",) if multi else (),
+        unique_bodyparts=("led",) if unique else (),
+        data_fields=KeypointDataFields.make_2d(with_likelihood=likelihood),
+    )
+
+
+def _long(*, multi: bool = False, likelihood: bool = False, unique: bool = False) -> pd.DataFrame:
+    """Two frames by the descriptor's keypoints, frame-major, with text columns categorical as the contract requires."""
+
+    rows = []
+    for frame_index, image in enumerate(("img0.png", "img1.png")):
+        for keypoint_index, keypoint in enumerate(_descriptor(multi=multi, unique=unique).keypoints()):
+            row = {
+                "folder": "labeled-data",
+                "dataset": "s1",
+                "image": image,
+                "individual": keypoint.individual,
+                "bodypart": keypoint.bodypart,
+                "x": 1.0 + frame_index,
+                "y": np.nan,
+                "likelihood": 0.5,
+                "frame_index": frame_index,
+                "keypoint_index": keypoint_index,
+            }
+            rows.append(row)
+    df = pd.DataFrame(rows)
+    if not multi:
+        df = df.drop(columns="individual")
+    if not likelihood:
+        df = df.drop(columns="likelihood")
+    for column in TEXT_COLUMNS:
+        if column in df.columns:
+            df[column] = df[column].astype("category")
+    return df
+
+
+def _labels(*, multi: bool = False, likelihood: bool = False, unique: bool = False) -> LabeledData:
+    return LabeledData.from_long_df(
+        _long(multi=multi, likelihood=likelihood, unique=unique),
+        descriptor=_descriptor(multi=multi, likelihood=likelihood, unique=unique),
+    )
+
+
+@pytest.mark.parametrize("multi", [False, True], ids=["single", "multi"])
+@pytest.mark.parametrize("likelihood", [False, True], ids=["xy", "likelihood"])
+def test_a_table_holding_the_contract_is_wrapped_unchanged(*, multi: bool, likelihood: bool) -> None:
+    # Control for every refusal below.
+    df = _long(multi=multi, likelihood=likelihood)
+
+    labels = LabeledData.from_long_df(df, descriptor=_descriptor(multi=multi, likelihood=likelihood))
+
+    assert labels.descriptor == _descriptor(multi=multi, likelihood=likelihood)
+    pd.testing.assert_frame_equal(labels.to_long_df(), df[labels.to_long_df().columns])
+
+
+def test_the_descriptor_is_always_given() -> None:
+    with pytest.raises(TypeError, match="descriptor"):
+        LabeledData.from_long_df(_long())  # type: ignore[call-arg]
+
+
+def test_rows_in_any_order_come_back_ordered_by_frame_then_keypoint() -> None:
+    df = _long()
+
+    labels = LabeledData.from_long_df(df.iloc[::-1], descriptor=_descriptor())
+
+    pd.testing.assert_frame_equal(labels.to_long_df(), df[labels.to_long_df().columns])
+
+
+def test_the_table_cannot_be_changed_through_its_view_or_its_attributes() -> None:
+    labels = _labels()
+
+    view = labels.to_long_df()
+    view.loc[0, "x"] = 99.0
+
+    assert labels.to_long_df().loc[0, "x"] == 1.0
+    with pytest.raises(FrozenInstanceError):
+        labels._df = _long()  # type: ignore[misc]
+
+
+def test_constructing_directly_checks_the_contract_too() -> None:
+    with pytest.raises(ValueError, match="Columns"):
+        LabeledData(_long().drop(columns="bodypart"), _descriptor())
+
+
+def test_categories_are_canonical_whatever_the_caller_built() -> None:
+    # One dataset, one representation: unused categories dropped, the rest sorted.
+    canonical = _labels().to_long_df()
+    df = _long()
+    df["bodypart"] = df["bodypart"].cat.add_categories(["ghost"]).cat.reorder_categories(["tail", "ghost", "nose"])
+
+    built = LabeledData.from_long_df(df, descriptor=_descriptor()).to_long_df()
+
+    pd.testing.assert_frame_equal(built, canonical)
+    assert list(built["bodypart"].cat.categories) == ["nose", "tail"]
+
+
+def _drop_column(df: pd.DataFrame) -> pd.DataFrame:
+    return df.drop(columns="bodypart")
+
+
+def _add_column(df: pd.DataFrame) -> pd.DataFrame:
+    return df.assign(scorer=pd.Categorical(["Sc"] * len(df)))
+
+
+def _text_as_object(df: pd.DataFrame) -> pd.DataFrame:
+    return df.assign(image=df["image"].astype(object))
+
+
+def _numeric_categories(df: pd.DataFrame) -> pd.DataFrame:
+    return df.assign(dataset=pd.Categorical([1, 1, 1, 1]))
+
+
+def _missing_text(df: pd.DataFrame) -> pd.DataFrame:
+    return df.assign(bodypart=df["bodypart"].where(df.index != 0))
+
+
+def _integer_values(df: pd.DataFrame) -> pd.DataFrame:
+    return df.assign(x=df["x"].astype("int64"))
+
+
+def _float_order(df: pd.DataFrame) -> pd.DataFrame:
+    return df.assign(frame_index=df["frame_index"].astype("float64"))
+
+
+def _row_missing(df: pd.DataFrame) -> pd.DataFrame:
+    return df.drop(index=3)
+
+
+def _row_repeated(df: pd.DataFrame) -> pd.DataFrame:
+    return pd.concat([df, df.iloc[[0]]])
+
+
+def _index_skipped(df: pd.DataFrame) -> pd.DataFrame:
+    return df.assign(frame_index=df["frame_index"] * 2)
+
+
+def _keypoint_out_of_range(df: pd.DataFrame) -> pd.DataFrame:
+    return df.assign(keypoint_index=df["keypoint_index"] + 1)
+
+
+def _frame_parts_disagree(df: pd.DataFrame) -> pd.DataFrame:
+    return df.assign(image=pd.Categorical(["img0.png", "other.png", "img1.png", "img1.png"]))
+
+
+def _keypoint_names_disagree(df: pd.DataFrame) -> pd.DataFrame:
+    return df.assign(bodypart=pd.Categorical(["nose", "tail", "ear", "tail"]))
+
+
+def _two_indices_one_keypoint(df: pd.DataFrame) -> pd.DataFrame:
+    return df.assign(bodypart=pd.Categorical(["nose"] * 4))
+
+
+@pytest.mark.parametrize(
+    ("break_contract", "message"),
+    [
+        (_drop_column, "Columns"),
+        (_add_column, "Columns"),
+        (_text_as_object, "categorical"),
+        (_numeric_categories, "categorical"),
+        (_missing_text, "missing at row 0"),
+        (_integer_values, "it must be one of"),
+        (_float_order, "int64"),
+        (_row_missing, re.escape("missing (1, 1)")),
+        (_row_repeated, re.escape("repeated (0, 0)")),
+        (_index_skipped, re.escape("missing (1, 0); out of range (2, 0)")),
+        (_keypoint_out_of_range, re.escape("missing (0, 0); out of range (0, 2)")),
+        (_frame_parts_disagree, re.escape("frame_index 0 disagree on ['image']")),
+        (_keypoint_names_disagree, "Row 2 has bodypart 'ear'; keypoint_index 0 is"),
+        (_two_indices_one_keypoint, "Row 1 has bodypart 'nose'; keypoint_index 1 is"),
+    ],
+)
+def test_a_table_breaking_the_contract_is_refused_with_the_rule(
+    break_contract: Callable[[pd.DataFrame], pd.DataFrame], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        LabeledData.from_long_df(break_contract(_long()), descriptor=_descriptor())
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"bodyparts": ("tail", "nose")}, "Row 0 has bodypart 'nose'; keypoint_index 0 is"),
+        ({"bodyparts": ("nose", "ear")}, "Row 1 has bodypart 'tail'; keypoint_index 1 is"),
+        ({"individuals": ("mouse2",)}, "Row 0 has individual 'mouse1'; keypoint_index 0 is"),
+        ({"unique_bodyparts": ("corner",)}, "Row 2 has bodypart 'led'; keypoint_index 2 is"),
+        ({"unique_bodyparts": ()}, re.escape("out of range (0, 2)")),
+        ({"data_fields": KeypointDataFields.make_2d(with_likelihood=True)}, "Columns"),
+        ({"individuals": (), "unique_bodyparts": ()}, "Columns"),
+    ],
+    ids=["bodyparts_order", "bodyparts", "individuals", "unique_bodyparts", "no_unique", "data_fields", "single"],
+)
+def test_a_descriptor_disagreeing_with_the_rows_is_refused(changes: dict[str, object], message: str) -> None:
+    descriptor = replace(_descriptor(multi=True, unique=True), **changes)
+
+    with pytest.raises(ValueError, match=message):
+        LabeledData.from_long_df(_long(multi=True, unique=True), descriptor=descriptor)
+
+
+def test_a_unique_bodypart_has_no_individual() -> None:
+    labels = _labels(multi=True, unique=True)
+    long = labels.to_long_df()
+
+    assert long.loc[long["bodypart"] == "led", "individual"].isna().all()
+    assert long.loc[long["bodypart"] != "led", "individual"].notna().all()
+    assert "scorer" not in long.columns
+
+
+def test_a_missing_individual_is_refused_where_the_descriptor_names_an_animal() -> None:
+    df = _long(multi=True, unique=True)
+    df["individual"] = df["individual"].where(df.index != 0)
+
+    with pytest.raises(ValueError, match="Row 0 has individual None; keypoint_index 0 is"):
+        LabeledData.from_long_df(df, descriptor=_descriptor(multi=True, unique=True))
+
+
+def test_a_unique_bodypart_naming_an_individual_is_refused() -> None:
+    df = _long(multi=True, unique=True)
+    df["individual"] = df["individual"].fillna("mouse1")
+
+    with pytest.raises(ValueError, match="Row 2 has individual 'mouse1'; keypoint_index 2 is"):
+        LabeledData.from_long_df(df, descriptor=_descriptor(multi=True, unique=True))
+
+
+@pytest.mark.parametrize(
+    ("multi", "unique", "expected"),
+    [(False, False, [False, False]), (True, False, [False, False]), (True, True, [False, False, True])],
+    ids=["single", "multi", "multi_unique"],
+)
+def test_unique_bodypart_rows_marks_the_rows_without_an_individual(
+    *, multi: bool, unique: bool, expected: list[bool]
+) -> None:
+    long = _labels(multi=multi, unique=unique).to_long_df()
+
+    assert unique_bodypart_rows(long).tolist() == expected * 2
+
+
+def test_grouping_on_identity_columns_keeps_the_unique_bodyparts() -> None:
+    long = _labels(multi=True, unique=True).to_long_df()
+
+    dropped = long.groupby(["individual", "bodypart"], observed=True).size()
+    kept = long.groupby(["individual", "bodypart"], observed=True, dropna=False).size()
+
+    assert len(dropped) == 2  # control: pandas' default drops the unique bodypart
+    assert len(kept) == 3
+
+
+def test_a_table_with_no_rows_is_labels_without_frames() -> None:
+    labels = LabeledData.from_long_df(_long().iloc[:0], descriptor=_descriptor())
+
+    assert labels.descriptor == _descriptor()
+    assert labels.to_long_df().empty
+
+
+@pytest.mark.parametrize(("multi", "likelihood"), [(False, False), (True, False), (False, True), (True, True)])
+def test_labels_without_frames_have_the_full_tables_columns_and_no_rows(multi: bool, likelihood: bool) -> None:
+    full = _labels(multi=multi, likelihood=likelihood)
+
+    empty = LabeledData.without_frames(full.descriptor)
+
+    assert empty.descriptor == full.descriptor
+    assert empty.to_long_df().empty
+
+    def schema(labels: LabeledData) -> list[tuple[str, str]]:
+        return [(column, str(dtype)) for column, dtype in labels.to_long_df().dtypes.items()]
+
+    assert schema(empty) == schema(full)
+
+
+FRAME_0 = ("labeled-data", "s1", "img0.png")
+FRAME_1 = ("labeled-data", "s1", "img1.png")
+
+
+def test_frames_are_the_frame_paths_in_frame_order() -> None:
+    labels = _labels()
+
+    assert labels.frames == (FRAME_0, FRAME_1)
+    assert LabeledData.without_frames(labels.descriptor).frames == ()
+
+
+def test_selecting_frames_keeps_them_in_the_order_given_with_their_values() -> None:
+    labels = _labels(multi=True, likelihood=True)
+
+    selected = labels.select(frame_positions=[1, 0])
+
+    assert selected.frames == (FRAME_1, FRAME_0)
+    assert selected.descriptor == labels.descriptor
+    np.testing.assert_array_equal(selected.to_arrays().xy, labels.to_arrays().xy[[1, 0]])
+
+
+@pytest.mark.parametrize("likelihood", [False, True], ids=["xy", "likelihood"])
+def test_selecting_no_frame_keeps_the_descriptor(likelihood: bool) -> None:
+    labels = _labels(multi=True, likelihood=likelihood)
+
+    selected = labels.select(frame_positions=[])
+
+    assert selected.frames == ()
+    assert selected.descriptor == labels.descriptor
+
+
+def test_one_of_two_frames_sharing_a_path_can_be_selected() -> None:
+    # A repeated frame, as dropduplicatesinannotatinfiles removes: positions tell the copies apart, paths cannot.
+    df = _long()
+    df["image"] = pd.Categorical(["img0.png"] * len(df))
+    labels = LabeledData.from_long_df(df, descriptor=_descriptor())
+
+    selected = labels.select(frame_positions=[0])
+
+    assert labels.frames == (FRAME_0, FRAME_0)
+    assert selected.frames == (FRAME_0,)
+
+
+@pytest.mark.parametrize(
+    ("positions", "message"),
+    [([2], "Frame positions [2] are out of range"), ([-1], "[-1] are out of range"), ([0, 0], "[0] are given more")],
+)
+def test_selecting_a_frame_that_is_not_there_or_twice_is_refused(positions: list[int], message: str) -> None:
+    with pytest.raises(ValueError, match=re.escape(message)):
+        _labels().select(frame_positions=positions)
+
+
+@pytest.mark.parametrize(
+    ("multi", "unique", "likelihood"),
+    [(False, False, False), (False, False, True), (True, False, False), (True, True, True)],
+    ids=["single", "single_likelihood", "multi", "multi_unique_likelihood"],
+)
+def test_labels_from_their_arrays_are_the_same_labels(*, multi: bool, unique: bool, likelihood: bool) -> None:
+    labels = _labels(multi=multi, unique=unique, likelihood=likelihood)
+
+    rebuilt = LabeledData.from_arrays(labels.to_arrays())
+
+    assert rebuilt.descriptor == labels.descriptor
+    pd.testing.assert_frame_equal(rebuilt.to_long_df(), labels.to_long_df())
+
+
+def test_arrays_with_no_frames_are_labels_without_frames() -> None:
+    labels = LabeledData.without_frames(_descriptor(multi=True, unique=True, likelihood=True))
+
+    rebuilt = LabeledData.from_arrays(labels.to_arrays())
+
+    assert rebuilt.descriptor == labels.descriptor
+    pd.testing.assert_frame_equal(rebuilt.to_long_df(), labels.to_long_df())
+
+
+@pytest.mark.parametrize(
+    ("frame", "message"),
+    [(("s1", "img0.png"), "has 2 parts"), (("labeled-data", "s1", 0), "must be categorical with text categories")],
+    ids=["two_parts", "number"],
+)
+def test_arrays_whose_frames_are_not_text_paths_are_refused(frame: tuple[object, ...], message: str) -> None:
+    arrays = _labels().to_arrays()
+
+    with pytest.raises(ValueError, match=message):
+        LabeledData.from_arrays(replace(arrays, frames=(FRAME_0, frame)))
+
+
+def test_float32_arrays_give_float32_labels() -> None:
+    arrays = _labels(likelihood=True).to_arrays()
+    as_float32 = replace(arrays, xy=arrays.xy.astype("float32"), likelihood=arrays.likelihood.astype("float32"))
+
+    rebuilt = LabeledData.from_arrays(as_float32)
+
+    assert [str(t) for t in rebuilt.to_long_df()[["x", "y", "likelihood"]].dtypes] == ["float32"] * 3
+    assert rebuilt.to_arrays().xy.dtype == "float32"
+
+
+def test_selecting_frames_keeps_the_float_type() -> None:
+    arrays = _labels().to_arrays()
+    labels = LabeledData.from_arrays(replace(arrays, xy=arrays.xy.astype("float32")))
+
+    assert labels.select(frame_positions=[0]).to_arrays().xy.dtype == "float32"
+
+
+def test_integer_arrays_are_read_as_float64_and_mentioned(caplog: pytest.LogCaptureFixture) -> None:
+    arrays = _labels().to_arrays()
+    as_integers = replace(arrays, xy=np.nan_to_num(arrays.xy).astype("int64"))
+
+    with caplog.at_level(logging.INFO), warnings.catch_warnings():
+        warnings.simplefilter("error")
+        rebuilt = LabeledData.from_arrays(as_integers)
+
+    assert rebuilt.to_arrays().xy.dtype == "float64"
+    assert "Coordinates 'x', 'y': stored as ['int64']; read as float64." in caplog.text
+
+
+def test_float16_arrays_are_widened_with_a_warning() -> None:
+    arrays = _labels().to_arrays()
+
+    with pytest.warns(UserWarning, match=r"stored as \['float16'\]; read as float64"):
+        rebuilt = LabeledData.from_arrays(replace(arrays, xy=arrays.xy.astype("float16")))
+
+    assert rebuilt.to_arrays().xy.dtype == "float64"
+
+
+@pytest.mark.parametrize("dtype", ["complex128", "bool"])
+def test_arrays_of_a_type_labels_do_not_read_are_refused(dtype: str) -> None:
+    arrays = _labels().to_arrays()
+
+    with pytest.raises(ValueError, match=rf"stored as \['{dtype}'\]"):
+        LabeledData.from_arrays(replace(arrays, xy=arrays.xy.astype(dtype)))
+
+
+def test_the_long_format_changes_only_with_its_version() -> None:
+    held = _labels(multi=True, likelihood=True).to_long_df()
+
+    assert [(column, str(dtype)) for column, dtype in held.dtypes.items()] == LONG_FORMATS[LABELED_DATA_LONG_VERSION]

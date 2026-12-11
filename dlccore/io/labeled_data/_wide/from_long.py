@@ -1,0 +1,62 @@
+#
+# DeepLabCut Toolbox (deeplabcut.org)
+# © A. & M.W. Mathis Labs
+# https://github.com/DeepLabCut/dlccore
+#
+# Contributors:
+# https://github.com/DeepLabCut/dlccore/graphs/contributors
+#
+# Licensed under GNU Lesser General Public License v3.0
+#
+
+"""``LabeledData`` as DeepLabCut's current wide table: the one form this package writes."""
+
+from __future__ import annotations
+
+import pandas as pd
+
+from dlccore.io.labeled_data._wide.header import MULTI_ANIMAL_LEVELS, SINGLE_ANIMAL_LEVELS
+from dlccore.io.labeled_data._wide.identifiers import wide_individual
+from dlccore.io.labeled_data.long.model import FRAME_COLUMNS, LabeledData
+
+
+def long_to_wide(labels: LabeledData) -> pd.DataFrame:
+    """Return the wide table DeepLabCut writes today for these labels.
+
+    One row per frame, indexed by path parts.
+    Levels must hold plain text, never categoricals: DeepLabCut and
+    napari-deeplabcut group on them without ``observed=``.
+
+    Args:
+        labels: The labels to write.
+    """
+
+    long = labels.to_long_df()
+    descriptor = labels.descriptor
+    keypoints = descriptor.keypoints()
+    coords = descriptor.data_fields.names
+    n_frames, n_keypoints = long["frame_index"].nunique(), len(keypoints)
+
+    # The long table has one row per (frame, keypoint), all of a frame's keypoints together, in the same order for
+    # every frame.
+    frames = long.iloc[::n_keypoints] if n_keypoints else long.iloc[:0]
+
+    # The column header is built from the descriptor, not from the rows; labels with no frames
+    # are written as a header-only file. Unique bodyparts go back under "single".
+    levels = [
+        [descriptor.scorer] * n_keypoints,
+        *([[wide_individual(k) for k in keypoints]] if descriptor.multi_animal else []),
+        [k.bodypart for k in keypoints],
+    ]
+    columns = pd.MultiIndex.from_arrays(
+        [*(pd.Index(values).repeat(len(coords)) for values in levels), list(coords) * n_keypoints],
+        names=MULTI_ANIMAL_LEVELS if descriptor.multi_animal else SINGLE_ANIMAL_LEVELS,
+    )
+    index = pd.MultiIndex.from_arrays([frames[name].astype(str).to_numpy() for name in FRAME_COLUMNS])
+    values = long[list(coords)].to_numpy().reshape(n_frames, n_keypoints * len(coords))
+    wide = pd.DataFrame(values, index=index, columns=columns)
+
+    dtypes = {coord: long[coord].dtype for coord in coords}
+    if len(set(dtypes.values())) > 1:
+        wide = wide.astype(dict(zip(columns, [dtypes[coord] for coord in coords] * n_keypoints, strict=True)))
+    return wide
