@@ -86,7 +86,7 @@ def test_the_arrays_equal_the_long_values_on_every_fixture(filename: str) -> Non
     arrays = labels.labeled_data.to_arrays()
 
     assert (arrays.frames, arrays.descriptor) == (labels.frames, labels.descriptor)
-    at = (long["frame_index"].to_numpy(), long["keypoint_index"].to_numpy())
+    at = (long["frame_position"].to_numpy(), long["keypoint_position"].to_numpy())
     np.testing.assert_array_equal(arrays.xy[at], long[["x", "y"]].to_numpy())
     if "likelihood" in long.columns:
         assert arrays.likelihood is not None
@@ -120,7 +120,8 @@ def test_a_missing_pair_is_not_labeled_and_a_present_one_is_its_stored_value() -
     assert arrays.likelihood is not None
     assert arrays.likelihood[3, nose] == frame_3[("Sc", "nose", "likelihood")]
     assert arrays.labeled[0, tail]
-    assert tuple(arrays.xy[0, tail]) == tuple(frame_0[("Sc", "tailbase", c)] for c in ("x", "y"))
+    # Stored as float64; coordinates are held as float32.
+    assert tuple(arrays.xy[0, tail]) == tuple(np.float32(frame_0[("Sc", "tailbase", c)]) for c in ("x", "y"))
 
 
 def test_human_labels_have_no_likelihood() -> None:

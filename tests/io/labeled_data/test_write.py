@@ -105,7 +105,7 @@ def test_the_csv_twin_reads_back_as_the_same_table_within_float_formatting(tmp_p
 
 def _without_values(table: LabeledData, frame: int) -> LabeledData:
     long = table.to_long_df()
-    long.loc[long["frame_index"] == frame, ["x", "y"]] = np.nan
+    long.loc[long["frame_position"] == frame, ["x", "y"]] = np.nan
     return LabeledData.from_long_df(long, descriptor=table.descriptor)
 
 
