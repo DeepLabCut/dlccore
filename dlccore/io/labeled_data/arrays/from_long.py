@@ -37,10 +37,10 @@ class LabeledDataArrays:
         frames: The frames, in frame order.
         descriptor: Scorer, keypoints and data fields. Column ``k`` of each array is ``descriptor.keypoints()[k]``;
             ``descriptor.data_fields`` says whether ``likelihood`` is present.
-        xy: Shape ``(frames, keypoints, 2)``; values as stored, NaN where missing, one of ``ACTIVE_DTYPES`` as the
-            labels hold them. ``per_individual()`` and ``unique()`` split axis 1 without copying.
-        likelihood: Shape ``(frames, keypoints)``, NaN where missing, one of ``ACTIVE_DTYPES``; ``None`` when the labels
-            store none.
+        xy: Shape ``(frames, keypoints, 2)``, float32 (``VALUE_DTYPES``); NaN where missing. ``per_individual()`` and
+            ``unique()`` split axis 1 without copying.
+        likelihood: Shape ``(frames, keypoints)``, float64 (``VALUE_DTYPES``); NaN where missing; ``None`` when the
+            labels store none.
     """
 
     frames: tuple[FramePath, ...]

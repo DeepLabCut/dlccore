@@ -32,10 +32,13 @@ def _single_animal_columns(coords: tuple[str, ...] = ("x", "y")) -> list[tuple[s
 
 
 def test_the_wide_table_is_deeplabcuts_current_form() -> None:
-    # Control for the tests below: the exact table DeepLabCut writes, built by hand.
+    # Control for the tests below: the table DeepLabCut writes, built by hand, with coordinates as float32.
     rows = [[1.0, 2.0, 3.0, np.nan], [5.0, 6.0, 7.0, 8.0]]
     expected = pd.DataFrame(
-        rows, index=PARTS, columns=pd.MultiIndex.from_tuples(_single_animal_columns(), names=SINGLE_ANIMAL_LEVELS)
+        rows,
+        index=PARTS,
+        columns=pd.MultiIndex.from_tuples(_single_animal_columns(), names=SINGLE_ANIMAL_LEVELS),
+        dtype="float32",
     )
 
     wide = long_to_wide(_labels(_single_animal_columns(), rows, PARTS, SINGLE_ANIMAL_LEVELS))

@@ -9,7 +9,6 @@
 # Licensed under GNU Lesser General Public License v3.0
 #
 
-import logging
 import re
 import warnings
 from collections.abc import Callable
@@ -27,8 +26,8 @@ TEXT_COLUMNS = ("folder", "dataset", "image", "individual", "bodypart")
 LONG_FORMATS = {
     "0.0": [
         *((column, "category") for column in TEXT_COLUMNS),
-        ("x", "float64"),
-        ("y", "float64"),
+        ("x", "float32"),
+        ("y", "float32"),
         ("likelihood", "float64"),
         ("frame_position", "int64"),
         ("keypoint_position", "int64"),
@@ -65,7 +64,7 @@ def _long(*, multi: bool = False, likelihood: bool = False, unique: bool = False
                 "keypoint_position": keypoint_position,
             }
             rows.append(row)
-    df = pd.DataFrame(rows)
+    df = pd.DataFrame(rows).astype({"x": "float32", "y": "float32"})
     if not multi:
         df = df.drop(columns="individual")
     if not likelihood:
@@ -160,6 +159,11 @@ def _integer_values(df: pd.DataFrame) -> pd.DataFrame:
     return df.assign(x=df["x"].astype("int64"))
 
 
+def _float64_coordinates(df: pd.DataFrame) -> pd.DataFrame:
+    # The long table is not cast: only the wide reader and from_arrays read other types as the column's.
+    return df.assign(x=df["x"].astype("float64"))
+
+
 def _float_order(df: pd.DataFrame) -> pd.DataFrame:
     return df.assign(frame_position=df["frame_position"].astype("float64"))
 
@@ -200,7 +204,8 @@ def _two_indices_one_keypoint(df: pd.DataFrame) -> pd.DataFrame:
         (_text_as_object, "categorical"),
         (_numeric_categories, "categorical"),
         (_missing_text, "missing at row 0"),
-        (_integer_values, "it must be one of"),
+        (_integer_values, "Column 'x' is int64; it must be float32."),
+        (_float64_coordinates, "Column 'x' is float64; it must be float32."),
         (_float_order, "int64"),
         (_row_missing, re.escape("missing (1, 1)")),
         (_row_repeated, re.escape("repeated (0, 0)")),
@@ -408,42 +413,36 @@ def test_arrays_whose_frames_are_not_text_paths_are_refused(frame: tuple[object,
         LabeledData.from_arrays(replace(arrays, frames=(FRAME_0, frame)))
 
 
-def test_float32_arrays_give_float32_labels() -> None:
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+def test_float_arrays_give_each_columns_type_quietly(dtype: str) -> None:
     arrays = _labels(likelihood=True).to_arrays()
-    as_float32 = replace(arrays, xy=arrays.xy.astype("float32"), likelihood=arrays.likelihood.astype("float32"))
+    as_dtype = replace(arrays, xy=arrays.xy.astype(dtype), likelihood=arrays.likelihood.astype(dtype))
 
-    rebuilt = LabeledData.from_arrays(as_float32)
-
-    assert [str(t) for t in rebuilt.to_long_df()[["x", "y", "likelihood"]].dtypes] == ["float32"] * 3
-    assert rebuilt.to_arrays().xy.dtype == "float32"
-
-
-def test_selecting_frames_keeps_the_float_type() -> None:
-    arrays = _labels().to_arrays()
-    labels = LabeledData.from_arrays(replace(arrays, xy=arrays.xy.astype("float32")))
-
-    assert labels.select(frame_positions=[0]).to_arrays().xy.dtype == "float32"
-
-
-def test_integer_arrays_are_read_as_float64_and_mentioned(caplog: pytest.LogCaptureFixture) -> None:
-    arrays = _labels().to_arrays()
-    as_integers = replace(arrays, xy=np.nan_to_num(arrays.xy).astype("int64"))
-
-    with caplog.at_level(logging.INFO), warnings.catch_warnings():
+    with warnings.catch_warnings():
         warnings.simplefilter("error")
-        rebuilt = LabeledData.from_arrays(as_integers)
+        rebuilt = LabeledData.from_arrays(as_dtype)
 
-    assert rebuilt.to_arrays().xy.dtype == "float64"
-    assert "Coordinates 'x', 'y': stored as ['int64']; read as float64." in caplog.text
+    assert [str(t) for t in rebuilt.to_long_df()[["x", "y", "likelihood"]].dtypes] == ["float32", "float32", "float64"]
+    assert (rebuilt.to_arrays().xy.dtype, rebuilt.to_arrays().likelihood.dtype) == ("float32", "float64")
 
 
-def test_float16_arrays_are_widened_with_a_warning() -> None:
+def test_selecting_frames_keeps_each_columns_type() -> None:
+    selected = _labels(likelihood=True).select(frame_positions=[0]).to_arrays()
+
+    assert (selected.xy.dtype, selected.likelihood.dtype) == ("float32", "float64")
+
+
+@pytest.mark.parametrize("dtype", ["int64", "float16"])
+def test_integer_or_float16_arrays_give_each_columns_type_with_a_warning(dtype: str) -> None:
     arrays = _labels().to_arrays()
 
-    with pytest.warns(UserWarning, match=r"stored as \['float16'\]; read as float64"):
-        rebuilt = LabeledData.from_arrays(replace(arrays, xy=arrays.xy.astype("float16")))
+    with pytest.warns(UserWarning) as warned:
+        rebuilt = LabeledData.from_arrays(replace(arrays, xy=np.nan_to_num(arrays.xy).astype(dtype)))
 
-    assert rebuilt.to_arrays().xy.dtype == "float64"
+    assert [str(w.message) for w in warned] == [
+        f"Coordinate {c!r}: stored as ['{dtype}']; read as float32." for c in ("x", "y")
+    ]
+    assert rebuilt.to_arrays().xy.dtype == "float32"
 
 
 @pytest.mark.parametrize("dtype", ["complex128", "bool"])

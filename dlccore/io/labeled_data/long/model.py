@@ -22,9 +22,9 @@ import numpy as np
 import pandas as pd
 
 from dlccore.io.labeled_data.model import (
-    CORE_LABELS_DTYPES,
     LIKELIHOOD_COORD,
     POSITION_COORDS,
+    VALUE_DTYPES,
     FramePath,
     KeypointName,
     LabeledDataDescriptor,
@@ -102,7 +102,7 @@ class LabeledData:
 
         identities = MULTI_ANIMAL_KEYPOINT_COLUMNS if descriptor.multi_animal else SINGLE_ANIMAL_KEYPOINT_COLUMNS
         empty = {name: pd.Categorical([], categories=pd.Index([], dtype=object)) for name in FRAME_COLUMNS + identities}
-        empty |= {name: pd.Series([], dtype="float64") for name in descriptor.data_fields.names}
+        empty |= {name: pd.Series([], dtype=VALUE_DTYPES[name]) for name in descriptor.data_fields.names}
         empty |= {name: pd.Series([], dtype="int64") for name in ORDER_COLUMNS}
 
         return cls(pd.DataFrame(empty), descriptor)
@@ -135,10 +135,10 @@ class LabeledData:
         df = {name: text([frame[i] for frame in arrays.frames])[frame_position] for i, name in enumerate(FRAME_COLUMNS)}
         identities = identity_values(keypoints, multi_animal=arrays.descriptor.multi_animal)
         df |= {name: text(values)[keypoint_position] for name, values in identities.items()}
-        xy_dtype = value_dtype([arrays.xy.dtype], what="Coordinates 'x', 'y'")
-        df |= {name: arrays.xy[..., i].astype(xy_dtype).ravel() for i, name in enumerate(POSITION_COORDS)}
+        xy_dtypes = {name: value_dtype(name, [arrays.xy.dtype]) for name in POSITION_COORDS}
+        df |= {name: arrays.xy[..., i].astype(xy_dtypes[name]).ravel() for i, name in enumerate(POSITION_COORDS)}
         if arrays.likelihood is not None:
-            likelihood_dtype = value_dtype([arrays.likelihood.dtype], what="Coordinate 'likelihood'")
+            likelihood_dtype = value_dtype(LIKELIHOOD_COORD, [arrays.likelihood.dtype])
             df[LIKELIHOOD_COORD] = arrays.likelihood.astype(likelihood_dtype).ravel()
         df |= {"frame_position": frame_position, "keypoint_position": keypoint_position}
 
@@ -258,10 +258,8 @@ def _checked(df: pd.DataFrame, descriptor: LabeledDataDescriptor) -> pd.DataFram
             row = df.index[df[column].isna()][0]
             raise ValueError(f"Column {column!r} is missing at row {row}; every row names its frame and keypoint.")
     for column in value_columns:
-        if df[column].dtype not in CORE_LABELS_DTYPES:
-            raise ValueError(
-                f"Column {column!r} is {df[column].dtype}; it must be one of {[str(d) for d in CORE_LABELS_DTYPES]}."
-            )
+        if df[column].dtype != VALUE_DTYPES[column]:
+            raise ValueError(f"Column {column!r} is {df[column].dtype}; it must be {VALUE_DTYPES[column]}.")
     for column in ORDER_COLUMNS:
         if df[column].dtype != "int64":
             raise ValueError(f"Column {column!r} is {df[column].dtype}; it must be int64.")

@@ -41,7 +41,7 @@ from dlccore.io.labeled_data.long.model import (
     LabeledData,
     identity_values,
 )
-from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS, value_dtype
+from dlccore.io.labeled_data.model import LIKELIHOOD_COORD, POSITION_COORDS, VALUE_DTYPES, value_dtype
 
 
 def wide_to_long(
@@ -51,9 +51,9 @@ def wide_to_long(
 ) -> LabeledData:
     """Convert a wide DataFrame, already classified, to ``LabeledData``: one row per frame and keypoint.
 
-    Values are copied as stored; each coordinate's type is chosen by ``value_dtype``. A frame path part stored as an
-    integer (e.g. a folder named ``2019``) becomes
-    text, as DeepLabCut's ``guarantee_multiindex_rows`` does; ``row_index`` itself is not changed.
+    Values are copied as stored, each column read as its type in ``VALUE_DTYPES`` (see ``value_dtype``). A frame path
+    part stored as an integer (e.g. a folder named ``2019``) becomes text, as DeepLabCut's ``guarantee_multiindex_rows``
+    does; ``row_index`` itself is not changed.
     Same as a name in the header (``descriptor_of``).
 
     Args:
@@ -97,9 +97,9 @@ def wide_to_long(
     def values(coordinate: str) -> np.ndarray:
         # Frame-major, matching the row order below.
         block = df.iloc[:, [position[coordinate] for position in positions]]
-        if block.empty:  # No values to keep a type for; a header-only table's columns are often object.
-            return np.empty(0, dtype="float64")
-        dtype = value_dtype(block.dtypes, what=f"Coordinate {coordinate!r}")
+        if block.empty:  # No values to check a type for; a header-only table's columns are often object.
+            return np.empty(0, dtype=VALUE_DTYPES[coordinate])
+        dtype = value_dtype(coordinate, block.dtypes)
         return block.to_numpy(dtype=dtype).reshape(-1)
 
     long = {name: _expanded([frame[i] for frame in frames], repeat=n_keypoints) for i, name in enumerate(FRAME_COLUMNS)}

@@ -13,12 +13,12 @@
 
 from __future__ import annotations
 
-import logging
 import warnings
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import Enum
+from types import MappingProxyType
 from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
@@ -26,53 +26,53 @@ import numpy as np
 if TYPE_CHECKING:
     from dlccore.config import ProjectConfig
 
-logger = logging.getLogger(__name__)
-
 # Keypoint data: always x and y, and a likelihood for models
 # NOTE: 3D support is obviously missing
 POSITION_COORDS = ("x", "y")
 LIKELIHOOD_COORD = "likelihood"
 
-# Value dtypes labels hold as stored: pandas' default, and the float32 of older DeepLabCut files.
-CORE_LABELS_DTYPES = (np.dtype("float64"), np.dtype("float32"))
-# Value dtypes labels read: the active ones as stored, the others as float64 (see ``value_dtype``).
-# Any other is refused.
-SUPPORTED_DTYPES = (
-    *CORE_LABELS_DTYPES,
+# Allowed dtype for each value column in labels.
+# Decide per column. float32 resolves a coordinate to about 0.0005 px at 4096 px.
+VALUE_DTYPES: Mapping[str, np.dtype] = MappingProxyType(
+    {"x": np.dtype("float32"), "y": np.dtype("float32"), LIKELIHOOD_COORD: np.dtype("float64")}
+)
+# Stored types read as the column's type without a warning. For the float types DeepLabCut and pandas write.
+CAST_QUIETLY = (np.dtype("float32"), np.dtype("float64"))
+# Stored types read as the column's type with a warning as precision may be lost, or the values were not floats.
+CAST_WITH_WARNING = (
     np.dtype("float16"),
     *(np.dtype(name) for name in ("int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64")),
 )
 
 
-def value_dtype(stored: Iterable[np.dtype], *, what: str = "Values") -> np.dtype:
-    """Return the dtype for one coordinate (x, y or likelihood), based on the existing stored dtypes.
+def value_dtype(column: str, stored: Iterable[np.dtype], *, what: str | None = None) -> np.dtype:
+    """Return ``VALUE_DTYPES[column]``, the type ``column`` is read as, after checking the types it is stored with.
 
-    - One of ``ACTIVE_DTYPES``: kept.
-    - Other ``SUPPORTED_DTYPES``, or two active ones mixed: read as float64, logged; float16 with a warning.
-    - No dtype (a coordinate with no values): float64.
+    - ``CAST_QUIETLY``, alone or mixed, or no type (a column with no values): read as the column's type.
+    - Any of ``CAST_WITH_WARNING``: read as the column's type, with a warning.
+    - Anything else: refused.
 
     Args:
-        stored: The dtypes the coordinate's values are stored with, e.g. one per column.
-        what: Names the values in the messages, e.g. ``"Coordinate 'x'"``; ``"Values"`` if not given.
+        column: A value column, e.g. ``"x"``.
+        stored: The types the column's values are stored with, e.g. one per keypoint.
+        what: Names the values in the messages; ``"Coordinate '<column>'"`` if not given.
 
     Raises:
-        ValueError: Not one of ``SUPPORTED_DTYPES``, e.g. longdouble, complex or bool.
+        ValueError: ``column`` has no type in ``VALUE_DTYPES``, or a stored type is in neither cast list, e.g.
+            longdouble, complex or bool.
     """
 
-    found = sorted({np.dtype(dtype) for dtype in stored}, key=str)
-    names = [str(dtype) for dtype in found]
-    if refused := [name for dtype, name in zip(found, names, strict=True) if dtype not in SUPPORTED_DTYPES]:
-        raise ValueError(f"{what}: stored as {refused}; labels read {[str(dtype) for dtype in SUPPORTED_DTYPES]}.")
-    if not found:
-        return np.dtype("float64")
-    if len(found) == 1 and found[0] in CORE_LABELS_DTYPES:
-        return found[0]
-
-    if np.dtype("float16") in found:
-        warnings.warn(f"{what}: stored as {names}; read as float64.", stacklevel=3)
-    else:
-        logger.info("%s: stored as %s; read as float64.", what, names)
-    return np.dtype("float64")
+    if column not in VALUE_DTYPES:
+        raise ValueError(f"Column {column!r} has no type in VALUE_DTYPES; each value column is given its own.")
+    dtype, what = VALUE_DTYPES[column], what or f"Coordinate {column!r}"
+    found = sorted({np.dtype(t) for t in stored}, key=str)
+    names = [str(t) for t in found]
+    if refused := [name for t, name in zip(found, names, strict=True) if t not in CAST_QUIETLY + CAST_WITH_WARNING]:
+        readable = [str(t) for t in CAST_QUIETLY + CAST_WITH_WARNING]
+        raise ValueError(f"{what}: stored as {refused}; labels read {readable}.")
+    if any(t in CAST_WITH_WARNING for t in found):
+        warnings.warn(f"{what}: stored as {names}; read as {dtype}.", stacklevel=3)
+    return dtype
 
 
 # In multi-animal project, this denotes keypoints that do not belong to any individual.

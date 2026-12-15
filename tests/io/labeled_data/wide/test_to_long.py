@@ -10,7 +10,6 @@
 #
 
 
-import logging
 import warnings
 
 import numpy as np
@@ -255,60 +254,56 @@ def _every(coord: str, dtype: str) -> dict[tuple[str, str], str]:
     return {(bodypart, coord): dtype for bodypart in ("nose", "tail")}
 
 
-@pytest.mark.parametrize("dtype", ["float32", "float64"])
-def test_a_float32_or_float64_coordinate_is_held_as_stored(dtype: str, caplog: pytest.LogCaptureFixture) -> None:
-    stored = _stored_as(_every("x", dtype) | _every("y", dtype))
+XYL = ("x", "y", "likelihood")
+
+
+@pytest.mark.parametrize(
+    "dtypes",
+    [
+        _every("x", "float32") | _every("y", "float32") | _every("likelihood", "float32"),
+        {},
+        {("nose", "x"): "float32", ("tail", "likelihood"): "float32"},
+    ],
+    ids=["float32", "float64", "mixed"],
+)
+def test_float32_or_float64_values_are_read_as_each_columns_type_quietly(
+    dtypes: dict[tuple[str, str], str],
+) -> None:
+    stored = _stored_as(dtypes, coords=XYL)
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         labels = wide_df_to_long(stored)
 
-    assert [str(t) for t in labels.to_long_df()[["x", "y"]].dtypes] == [dtype, dtype]
-    assert labels.to_arrays().xy.dtype == dtype
-    # Frames come back as path parts; columns, values and their types as stored.
+    assert [str(t) for t in labels.to_long_df()[list(XYL)].dtypes] == ["float32", "float32", "float64"]
+    arrays = labels.to_arrays()
+    assert (arrays.xy.dtype, arrays.likelihood.dtype) == ("float32", "float64")
+    # The wide view holds each column's type; values are unchanged, as each fits in float32.
+    column_types = {column: "float64" if column[-1] == "likelihood" else "float32" for column in stored.columns}
     pd.testing.assert_frame_equal(
-        labels.to_wide_df().reset_index(drop=True), stored.reset_index(drop=True), check_exact=True
-    )
-    assert not caplog.records
-
-
-def test_each_coordinate_keeps_its_own_float_type() -> None:
-    """Float32 coordinates beside a float64 likelihood, as a likelihood added later can be."""
-    stored = _stored_as(_every("x", "float32") | _every("y", "float32"), coords=("x", "y", "likelihood"))
-
-    labels = wide_df_to_long(stored)
-
-    assert [str(t) for t in labels.to_long_df()[["x", "y", "likelihood"]].dtypes] == ["float32", "float32", "float64"]
-    assert labels.to_arrays().likelihood.dtype == "float64"
-    # Frames come back as path parts; columns, values and their types as stored.
-    pd.testing.assert_frame_equal(
-        labels.to_wide_df().reset_index(drop=True), stored.reset_index(drop=True), check_exact=True
+        labels.to_wide_df().reset_index(drop=True),
+        stored.astype(column_types).reset_index(drop=True),
+        check_exact=True,
     )
 
 
 @pytest.mark.parametrize(
-    "dtypes",
-    [_every("x", "int64") | _every("y", "int64"), {("nose", "x"): "float32"}],
-    ids=["integers", "float32_and_float64_mixed"],
+    ("dtypes", "missing"),
+    [(_every("x", "float16") | _every("y", "float16"), True), (_every("x", "int64") | _every("y", "int64"), False)],
+    ids=["float16", "integers"],
 )
-def test_other_stored_types_are_read_as_float64_and_mentioned(
-    dtypes: dict[tuple[str, str], str], caplog: pytest.LogCaptureFixture
+def test_float16_or_integer_values_are_read_as_each_columns_type_with_a_warning(
+    dtypes: dict[tuple[str, str], str], missing: bool
 ) -> None:
-    stored = _stored_as(dtypes, missing="int64" not in dtypes.values())
+    stored = _stored_as(dtypes, missing=missing)
+    stored_type = next(iter(dtypes.values()))
 
-    with caplog.at_level(logging.INFO), warnings.catch_warnings():
-        warnings.simplefilter("error")
+    with pytest.warns(UserWarning) as warned:
         labels = wide_df_to_long(stored)
 
-    assert [str(t) for t in labels.to_long_df()[["x", "y"]].dtypes] == ["float64", "float64"]
-    np.testing.assert_array_equal(labels.to_arrays().xy[0], stored.iloc[0].to_numpy(dtype=float).reshape(2, 2))
-    assert "Coordinate 'x': stored as" in caplog.text and "read as float64" in caplog.text
+    assert [str(w.message) for w in warned] == [
+        f"Coordinate {c!r}: stored as ['{stored_type}']; read as float32." for c in ("x", "y")
+    ]
 
-
-def test_a_float_type_labels_are_not_held_as_is_widened_with_a_warning() -> None:
-    stored = _stored_as(_every("x", "float16") | _every("y", "float16"))
-
-    with pytest.warns(UserWarning, match=r"stored as \['float16'\]; read as float64"):
-        labels = wide_df_to_long(stored)
-
-    assert [str(t) for t in labels.to_long_df()[["x", "y"]].dtypes] == ["float64", "float64"]
+    assert [str(t) for t in labels.to_long_df()[["x", "y"]].dtypes] == ["float32", "float32"]
+    np.testing.assert_array_equal(labels.to_arrays().xy[0], stored.iloc[0].to_numpy(dtype="float32").reshape(2, 2))
