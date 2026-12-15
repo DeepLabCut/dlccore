@@ -66,6 +66,7 @@ def wide_to_long(
 
             - Invalid header or row index;
             - A frame path is not three parts, or has a part that is neither text nor an integer;
+            - A frame is listed twice;
             - A keypoint's coordinates are not ``x``, ``y`` and optionally ``likelihood``;
             - Some keypoints have a likelihood and others do not;
             - A value column is not numeric;

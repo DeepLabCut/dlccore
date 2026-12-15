@@ -50,7 +50,8 @@ class LabeledData:
 
     Stores its descriptor separately from the table, so labels with no frames keep their header's keypoints.
     When the table has rows, each frame lists exactly ``descriptor.keypoints()``, labeled or not, in that order.
-    Construction rejects a table with wrong columns, wrong dtypes or inconsistent keypoints, but never checks the
+    Construction rejects a table with wrong columns, wrong dtypes, inconsistent keypoints or a frame listed twice
+    (the same ``(folder, dataset, image)``, compared exactly), but never checks the
     coordinate values themselves: NaN (unlabeled) and infinite values are kept as given.
     Every method returns a new object, and the table itself is private.
     Compared and hashed by identity, as a DataFrame has neither value
@@ -67,8 +68,8 @@ class LabeledData:
         """Check the table against the contract and the descriptor, keeping a copy in frame then keypoint order.
 
         Raises:
-            ValueError: on the first broken rule: columns, dtypes, density, or keypoints that disagree with the
-                descriptor.
+            ValueError: on the first broken rule: columns, dtypes, density, keypoints that disagree with the
+                descriptor, or a frame listed twice.
         """
 
         object.__setattr__(self, "_df", _checked(self._df, self._descriptor))
@@ -85,8 +86,8 @@ class LabeledData:
                 ``keypoint_position`` saying which.
 
         Raises:
-            ValueError: on the first broken rule: columns, dtypes, density, or keypoints that disagree with
-                ``descriptor``.
+            ValueError: on the first broken rule: columns, dtypes, density, keypoints that disagree with
+                ``descriptor``, or a frame listed twice.
         """
 
         return cls(df, descriptor)
@@ -116,8 +117,8 @@ class LabeledData:
             arrays: Frames, descriptor and values; NaN where unlabeled.
 
         Raises:
-            ValueError: If a frame is not ``(folder, dataset, image)``, a frame part is not text, or an array's type
-                is one labels do not read (see ``value_dtype``).
+            ValueError: If a frame is not ``(folder, dataset, image)``, a frame part is not text, a frame is listed
+                twice, or an array's type is one labels do not read (see ``value_dtype``).
         """
 
         if wrong := next((frame for frame in arrays.frames if len(frame) != len(FRAME_COLUMNS)), None):
@@ -166,7 +167,7 @@ class LabeledData:
 
     @property
     def frames(self) -> tuple[FramePath, ...]:
-        """Each frame's path, in frame order; empty for labels with no frames. Two frames may share a path."""
+        """Each frame's path, in frame order, each listed once; empty for labels with no frames."""
 
         starts = self._df.drop_duplicates("frame_position")
         return tuple(zip(*(starts[name].astype(str) for name in FRAME_COLUMNS), strict=True))
@@ -273,6 +274,7 @@ def _checked(df: pd.DataFrame, descriptor: LabeledDataDescriptor) -> pd.DataFram
         columns = list(disagreeing.columns[disagreeing.loc[value]])
         raise ValueError(f"Rows with frame_position {int(value)} disagree on {columns}.")
 
+    _check_frames_listed_once(checked)
     _check_keypoints(checked, keypoints, keypoint_columns)
 
     # One representation per dataset: only the categories in use, in sorted order.
@@ -281,6 +283,22 @@ def _checked(df: pd.DataFrame, descriptor: LabeledDataDescriptor) -> pd.DataFram
         checked[column] = used.cat.reorder_categories(sorted(used.cat.categories))
 
     return checked
+
+
+def _check_frames_listed_once(df: pd.DataFrame) -> None:
+    """Raise naming the first frame whose ``(folder, dataset, image)`` is at several frame positions, if any.
+
+    Parts are compared exactly as text: no case folding, no path normalisation.
+    """
+
+    starts = df.drop_duplicates("frame_position")
+    repeats = starts[starts.duplicated(list(FRAME_COLUMNS), keep=False)]
+    if repeats.empty:
+        return
+    parts = repeats[list(FRAME_COLUMNS)].astype(str)
+    frame = tuple(parts.iloc[0])
+    positions = repeats.loc[(parts == frame).all(axis=1), "frame_position"].tolist()
+    raise ValueError(f"Frame {frame} is at frame_positions {positions}; each frame is listed once.")
 
 
 def _check_keypoints(df: pd.DataFrame, keypoints: Sequence[KeypointName], columns: Sequence[str]) -> None:
