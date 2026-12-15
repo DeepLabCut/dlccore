@@ -46,6 +46,15 @@ def _napari_points(path: Path) -> list[Point]:
     )
 
 
+def _held(points: list[Point]) -> list[Point]:
+    """napari-deeplabcut's reading of a file as dlccore holds it: coordinates rounded to float32, sorted again."""
+
+    return sorted(
+        (frame, individual, bodypart, float(np.float32(x)), float(np.float32(y)), likelihood)
+        for frame, individual, bodypart, x, y, likelihood in points
+    )
+
+
 def _dlccore_points(path: Path) -> list[Point]:
     """Our labeled points, mapped onto napari's conventions where they deliberately differ.
 
@@ -89,7 +98,7 @@ def test_napari_deeplabcut_reads_the_same_labeled_points(filename: str) -> None:
     ours = _dlccore_points(FIXTURES_DIR / filename)
 
     assert ours, "a fixture without labeled points would make the comparison vacuous"
-    assert _napari_points(FIXTURES_DIR / filename) == ours
+    assert _held(_napari_points(FIXTURES_DIR / filename)) == ours
 
 
 def _rewrite(table: LabeledData, tmp_path: Path) -> Path:
@@ -107,7 +116,7 @@ def _table(filename: str) -> LabeledData:
 
 @pytest.mark.parametrize("filename", H5_FIXTURES)
 def test_napari_deeplabcut_reads_a_rewritten_file_as_the_original(tmp_path: Path, filename: str) -> None:
-    original = _napari_points(FIXTURES_DIR / filename)
+    original = _held(_napari_points(FIXTURES_DIR / filename))
 
     assert original, "a fixture without labeled points would make the comparison vacuous"
     assert _napari_points(_rewrite(_table(filename), tmp_path)) == original
