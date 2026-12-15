@@ -37,6 +37,9 @@ if TYPE_CHECKING:
 FRAME_COLUMNS = ("folder", "dataset", "image")
 SINGLE_ANIMAL_KEYPOINT_COLUMNS = ("bodypart",)
 MULTI_ANIMAL_KEYPOINT_COLUMNS = ("individual", "bodypart")
+# Positions in this collection, 0..n-1: in ``frames`` and in ``descriptor.keypoints()``.
+# A property of the labels as they are in memory.
+# Does not refer to a specific frame or keypoint, as an operation returning new labels renumbers them.
 ORDER_COLUMNS = ("frame_position", "keypoint_position")
 
 # 0.x carries no compatibility promise.
@@ -175,6 +178,8 @@ class LabeledData:
     def select(self, *, frame_positions: Sequence[int]) -> LabeledData:
         """Labels for the selected frames in the order requested. The descriptor is unchanged.
 
+        The selected frames are renumbered ``0..n-1`` in that order: ``frame_positions[i]`` here is frame ``i`` there.
+
         Args:
             frame_positions: Requested positions in ``frames``, each at most once.
 
@@ -210,6 +215,10 @@ class LabeledData:
         The table names no scorer: the scorer and the rest of the identity are in ``descriptor``, so keep it beside
         an exported table. In a multi-animal table, ``individual`` is missing exactly at the unique bodyparts
         (``unique_bodypart_rows``); a missing entry reads back as ``nan``, not ``None``.
+
+        ``frame_position`` and ``keypoint_position`` are positions in ``frames`` and ``descriptor.keypoints()``, as
+        these labels hold them; operations returning new labels, such as ``select``, renumber them. They are not
+        identities: a frame is its ``(folder, dataset, image)``, a keypoint its identity columns.
         """
         return self._df.copy()
 
