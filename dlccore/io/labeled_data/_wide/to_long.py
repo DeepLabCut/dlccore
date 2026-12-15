@@ -109,8 +109,8 @@ def wide_to_long(
     long |= {name: values(name) for name in POSITION_COORDS}
     if positions and LIKELIHOOD_COORD in positions[0]:
         long[LIKELIHOOD_COORD] = values(LIKELIHOOD_COORD)
-    long["frame_index"] = np.repeat(np.arange(n_frames, dtype=np.int64), n_keypoints)
-    long["keypoint_index"] = np.tile(np.arange(n_keypoints, dtype=np.int64), n_frames)
+    long["frame_position"] = np.repeat(np.arange(n_frames, dtype=np.int64), n_keypoints)
+    long["keypoint_position"] = np.tile(np.arange(n_keypoints, dtype=np.int64), n_frames)
 
     return LabeledData.from_long_df(pd.DataFrame(long), descriptor=descriptor)
 

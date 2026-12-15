@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 FRAME_COLUMNS = ("folder", "dataset", "image")
 SINGLE_ANIMAL_KEYPOINT_COLUMNS = ("bodypart",)
 MULTI_ANIMAL_KEYPOINT_COLUMNS = ("individual", "bodypart")
-ORDER_COLUMNS = ("frame_index", "keypoint_index")
+ORDER_COLUMNS = ("frame_position", "keypoint_position")
 
 # 0.x carries no compatibility promise.
 LabeledDataLongVersion = Literal["0.0"]
@@ -82,7 +82,7 @@ class LabeledData:
         Args:
             df: One row per frame and keypoint, in the descriptor's schema; any column and row order.
             descriptor: The labels' identity and data fields. Row keypoints must be ``descriptor.keypoints()``,
-                ``keypoint_index`` giving the position.
+                ``keypoint_position`` saying which.
 
         Raises:
             ValueError: on the first broken rule: columns, dtypes, density, or keypoints that disagree with
@@ -124,22 +124,22 @@ class LabeledData:
             raise ValueError(f"Frame {wrong} has {len(wrong)} parts; a frame is {FRAME_COLUMNS}.")
 
         keypoints = arrays.descriptor.keypoints()
-        frame_index = np.repeat(np.arange(len(arrays.frames), dtype="int64"), len(keypoints))
-        keypoint_index = np.tile(np.arange(len(keypoints), dtype="int64"), len(arrays.frames))
+        frame_position = np.repeat(np.arange(len(arrays.frames), dtype="int64"), len(keypoints))
+        keypoint_position = np.tile(np.arange(len(keypoints), dtype="int64"), len(arrays.frames))
 
         def text(values: Sequence[str | None]) -> pd.Categorical:
             categories = pd.Index(list(dict.fromkeys(v for v in values if v is not None)), dtype=object)
             return pd.Categorical(values, categories=categories)
 
-        df = {name: text([frame[i] for frame in arrays.frames])[frame_index] for i, name in enumerate(FRAME_COLUMNS)}
+        df = {name: text([frame[i] for frame in arrays.frames])[frame_position] for i, name in enumerate(FRAME_COLUMNS)}
         identities = identity_values(keypoints, multi_animal=arrays.descriptor.multi_animal)
-        df |= {name: text(values)[keypoint_index] for name, values in identities.items()}
+        df |= {name: text(values)[keypoint_position] for name, values in identities.items()}
         xy_dtype = value_dtype([arrays.xy.dtype], what="Coordinates 'x', 'y'")
         df |= {name: arrays.xy[..., i].astype(xy_dtype).ravel() for i, name in enumerate(POSITION_COORDS)}
         if arrays.likelihood is not None:
             likelihood_dtype = value_dtype([arrays.likelihood.dtype], what="Coordinate 'likelihood'")
             df[LIKELIHOOD_COORD] = arrays.likelihood.astype(likelihood_dtype).ravel()
-        df |= {"frame_index": frame_index, "keypoint_index": keypoint_index}
+        df |= {"frame_position": frame_position, "keypoint_position": keypoint_position}
 
         return cls(pd.DataFrame(df), arrays.descriptor)
 
@@ -168,7 +168,7 @@ class LabeledData:
     def frames(self) -> tuple[FramePath, ...]:
         """Each frame's path, in frame order; empty for labels with no frames. Two frames may share a path."""
 
-        starts = self._df.drop_duplicates("frame_index")
+        starts = self._df.drop_duplicates("frame_position")
         return tuple(zip(*(starts[name].astype(str) for name in FRAME_COLUMNS), strict=True))
 
     def select(self, *, frame_positions: Sequence[int]) -> LabeledData:
@@ -182,15 +182,15 @@ class LabeledData:
         """
 
         positions = list(frame_positions)
-        n_frames = self._df["frame_index"].nunique()
+        n_frames = self._df["frame_position"].nunique()
         if outside := [p for p in positions if not 0 <= p < n_frames]:
             raise ValueError(f"Frame positions {outside} are out of range; the labels have {n_frames} frames.")
         if repeated := sorted(p for p, count in Counter(positions).items() if count > 1):
             raise ValueError(f"Frame positions {repeated} are given more than once; a frame is selected once.")
 
         renumbered = pd.Series(range(len(positions)), index=positions, dtype="int64")
-        df = self._df[self._df["frame_index"].isin(positions)].copy()
-        df["frame_index"] = df["frame_index"].map(renumbered).astype("int64")
+        df = self._df[self._df["frame_position"].isin(positions)].copy()
+        df["frame_position"] = df["frame_position"].map(renumbered).astype("int64")
         return LabeledData.from_long_df(df, descriptor=self.descriptor)
 
     def to_arrays(self) -> LabeledDataArrays:
@@ -267,11 +267,11 @@ def _checked(df: pd.DataFrame, descriptor: LabeledDataDescriptor) -> pd.DataFram
     checked = df[list(expected)].sort_values(list(ORDER_COLUMNS)).reset_index(drop=True)
     _check_dense(checked, n_keypoints=len(keypoints))
 
-    disagreeing = checked.groupby("frame_index", observed=True)[list(FRAME_COLUMNS)].nunique() > 1
+    disagreeing = checked.groupby("frame_position", observed=True)[list(FRAME_COLUMNS)].nunique() > 1
     if disagreeing.any(axis=None):
         value = disagreeing.any(axis=1).idxmax()
         columns = list(disagreeing.columns[disagreeing.loc[value]])
-        raise ValueError(f"Rows with frame_index {int(value)} disagree on {columns}.")
+        raise ValueError(f"Rows with frame_position {int(value)} disagree on {columns}.")
 
     _check_keypoints(checked, keypoints, keypoint_columns)
 
@@ -284,24 +284,24 @@ def _checked(df: pd.DataFrame, descriptor: LabeledDataDescriptor) -> pd.DataFram
 
 
 def _check_keypoints(df: pd.DataFrame, keypoints: Sequence[KeypointName], columns: Sequence[str]) -> None:
-    """Raise naming the first row whose keypoint is not ``keypoints[keypoint_index]``."""
+    """Raise naming the first row whose keypoint is not ``keypoints[keypoint_position]``."""
 
-    positions = df["keypoint_index"].to_numpy()
+    positions = df["keypoint_position"].to_numpy()
     for column in columns:
         expected = np.array([getattr(k, column) for k in keypoints], dtype=object)[positions]
         actual = df[column].astype(object).where(df[column].notna(), None).to_numpy()
         if wrong := np.flatnonzero(actual != expected).tolist():
             row = wrong[0]
             raise ValueError(
-                f"Row {row} has {column} {actual[row]!r}; keypoint_index {positions[row]} is "
+                f"Row {row} has {column} {actual[row]!r}; keypoint_position {positions[row]} is "
                 f"{keypoints[positions[row]]} in the descriptor."
             )
 
 
 def _check_dense(df: pd.DataFrame, *, n_keypoints: int) -> None:
-    """Raise naming the first repeated, missing or out-of-range (frame_index, keypoint_index) pair, if any."""
+    """Raise naming the first repeated, missing or out-of-range (frame_position, keypoint_position) pair, if any."""
 
-    n_frames = df["frame_index"].nunique()
+    n_frames = df["frame_position"].nunique()
     dense = pd.MultiIndex.from_product([range(n_frames), range(n_keypoints)], names=list(ORDER_COLUMNS))
     actual = pd.MultiIndex.from_frame(df[list(ORDER_COLUMNS)])
 
@@ -315,6 +315,6 @@ def _check_dense(df: pd.DataFrame, *, n_keypoints: int) -> None:
     )
     first = "; ".join(f"{kind} {tuple(int(i) for i in pairs[0])}" for kind, pairs in offenders if len(pairs))
     raise ValueError(
-        f"Rows must be dense, each frame_index 0..{n_frames - 1} with each keypoint_index 0..{n_keypoints - 1} exactly "
-        f"once; first (frame_index, keypoint_index) {first}."
+        f"Rows must be dense, each frame_position 0..{n_frames - 1} with each keypoint_position "
+        f"0..{n_keypoints - 1} exactly once; first (frame_position, keypoint_position) {first}."
     )

@@ -35,7 +35,7 @@ def long_to_wide(labels: LabeledData) -> pd.DataFrame:
     descriptor = labels.descriptor
     keypoints = descriptor.keypoints()
     coords = descriptor.data_fields.names
-    n_frames, n_keypoints = long["frame_index"].nunique(), len(keypoints)
+    n_frames, n_keypoints = long["frame_position"].nunique(), len(keypoints)
 
     # The long table has one row per (frame, keypoint), all of a frame's keypoints together, in the same order for
     # every frame.

@@ -30,8 +30,8 @@ LONG_FORMATS = {
         ("x", "float64"),
         ("y", "float64"),
         ("likelihood", "float64"),
-        ("frame_index", "int64"),
-        ("keypoint_index", "int64"),
+        ("frame_position", "int64"),
+        ("keypoint_position", "int64"),
     ],
 }
 
@@ -50,19 +50,19 @@ def _long(*, multi: bool = False, likelihood: bool = False, unique: bool = False
     """Two frames by the descriptor's keypoints, frame-major, with text columns categorical as the contract requires."""
 
     rows = []
-    for frame_index, image in enumerate(("img0.png", "img1.png")):
-        for keypoint_index, keypoint in enumerate(_descriptor(multi=multi, unique=unique).keypoints()):
+    for frame_position, image in enumerate(("img0.png", "img1.png")):
+        for keypoint_position, keypoint in enumerate(_descriptor(multi=multi, unique=unique).keypoints()):
             row = {
                 "folder": "labeled-data",
                 "dataset": "s1",
                 "image": image,
                 "individual": keypoint.individual,
                 "bodypart": keypoint.bodypart,
-                "x": 1.0 + frame_index,
+                "x": 1.0 + frame_position,
                 "y": np.nan,
                 "likelihood": 0.5,
-                "frame_index": frame_index,
-                "keypoint_index": keypoint_index,
+                "frame_position": frame_position,
+                "keypoint_position": keypoint_position,
             }
             rows.append(row)
     df = pd.DataFrame(rows)
@@ -161,7 +161,7 @@ def _integer_values(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _float_order(df: pd.DataFrame) -> pd.DataFrame:
-    return df.assign(frame_index=df["frame_index"].astype("float64"))
+    return df.assign(frame_position=df["frame_position"].astype("float64"))
 
 
 def _row_missing(df: pd.DataFrame) -> pd.DataFrame:
@@ -173,11 +173,11 @@ def _row_repeated(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _index_skipped(df: pd.DataFrame) -> pd.DataFrame:
-    return df.assign(frame_index=df["frame_index"] * 2)
+    return df.assign(frame_position=df["frame_position"] * 2)
 
 
 def _keypoint_out_of_range(df: pd.DataFrame) -> pd.DataFrame:
-    return df.assign(keypoint_index=df["keypoint_index"] + 1)
+    return df.assign(keypoint_position=df["keypoint_position"] + 1)
 
 
 def _frame_parts_disagree(df: pd.DataFrame) -> pd.DataFrame:
@@ -206,9 +206,9 @@ def _two_indices_one_keypoint(df: pd.DataFrame) -> pd.DataFrame:
         (_row_repeated, re.escape("repeated (0, 0)")),
         (_index_skipped, re.escape("missing (1, 0); out of range (2, 0)")),
         (_keypoint_out_of_range, re.escape("missing (0, 0); out of range (0, 2)")),
-        (_frame_parts_disagree, re.escape("frame_index 0 disagree on ['image']")),
-        (_keypoint_names_disagree, "Row 2 has bodypart 'ear'; keypoint_index 0 is"),
-        (_two_indices_one_keypoint, "Row 1 has bodypart 'nose'; keypoint_index 1 is"),
+        (_frame_parts_disagree, re.escape("frame_position 0 disagree on ['image']")),
+        (_keypoint_names_disagree, "Row 2 has bodypart 'ear'; keypoint_position 0 is"),
+        (_two_indices_one_keypoint, "Row 1 has bodypart 'nose'; keypoint_position 1 is"),
     ],
 )
 def test_a_table_breaking_the_contract_is_refused_with_the_rule(
@@ -221,10 +221,10 @@ def test_a_table_breaking_the_contract_is_refused_with_the_rule(
 @pytest.mark.parametrize(
     ("changes", "message"),
     [
-        ({"bodyparts": ("tail", "nose")}, "Row 0 has bodypart 'nose'; keypoint_index 0 is"),
-        ({"bodyparts": ("nose", "ear")}, "Row 1 has bodypart 'tail'; keypoint_index 1 is"),
-        ({"individuals": ("mouse2",)}, "Row 0 has individual 'mouse1'; keypoint_index 0 is"),
-        ({"unique_bodyparts": ("corner",)}, "Row 2 has bodypart 'led'; keypoint_index 2 is"),
+        ({"bodyparts": ("tail", "nose")}, "Row 0 has bodypart 'nose'; keypoint_position 0 is"),
+        ({"bodyparts": ("nose", "ear")}, "Row 1 has bodypart 'tail'; keypoint_position 1 is"),
+        ({"individuals": ("mouse2",)}, "Row 0 has individual 'mouse1'; keypoint_position 0 is"),
+        ({"unique_bodyparts": ("corner",)}, "Row 2 has bodypart 'led'; keypoint_position 2 is"),
         ({"unique_bodyparts": ()}, re.escape("out of range (0, 2)")),
         ({"data_fields": KeypointDataFields.make_2d(with_likelihood=True)}, "Columns"),
         ({"individuals": (), "unique_bodyparts": ()}, "Columns"),
@@ -251,7 +251,7 @@ def test_a_missing_individual_is_refused_where_the_descriptor_names_an_animal() 
     df = _long(multi=True, unique=True)
     df["individual"] = df["individual"].where(df.index != 0)
 
-    with pytest.raises(ValueError, match="Row 0 has individual None; keypoint_index 0 is"):
+    with pytest.raises(ValueError, match="Row 0 has individual None; keypoint_position 0 is"):
         LabeledData.from_long_df(df, descriptor=_descriptor(multi=True, unique=True))
 
 
@@ -259,7 +259,7 @@ def test_a_unique_bodypart_naming_an_individual_is_refused() -> None:
     df = _long(multi=True, unique=True)
     df["individual"] = df["individual"].fillna("mouse1")
 
-    with pytest.raises(ValueError, match="Row 2 has individual 'mouse1'; keypoint_index 2 is"):
+    with pytest.raises(ValueError, match="Row 2 has individual 'mouse1'; keypoint_position 2 is"):
         LabeledData.from_long_df(df, descriptor=_descriptor(multi=True, unique=True))
 
 

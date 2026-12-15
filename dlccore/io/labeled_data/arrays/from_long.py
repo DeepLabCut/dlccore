@@ -110,7 +110,7 @@ def long_to_arrays(labels: LabeledData) -> LabeledDataArrays:
 
     long = labels.to_long_df()
     descriptor = labels.descriptor
-    n_frames, n_keypoints = long["frame_index"].nunique(), len(descriptor.keypoints())
+    n_frames, n_keypoints = long["frame_position"].nunique(), len(descriptor.keypoints())
 
     frames = labels.frames
 
