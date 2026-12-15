@@ -242,3 +242,25 @@ def test_a_file_whose_model_cannot_be_built_has_a_file_check_saying_why(tmp_path
     at = node_location(HUMAN_LABELS.schema_id, Path("labeled-data", "s1", path.name))
 
     assert validate_labeled_data_file(data, at)
+
+
+@pytest.mark.xfail(
+    reason="a frame listed twice has no model and no file check yet: the model raises, and validate_labeled_data_file "
+    "returns no finding saying why",
+    raises=AssertionError,
+    strict=True,
+)
+def test_a_file_listing_a_frame_twice_has_a_file_check_saying_why(tmp_path: Path) -> None:
+    frame = ("labeled-data", "s1", "img0.png")
+    stored = pd.DataFrame(
+        [[1.0, 2.0], [3.0, 4.0]], index=pd.MultiIndex.from_tuples([frame, frame]), columns=_sa(("Sc", "nose"))
+    )
+    path = tmp_path / "CollectedData_Sc.h5"
+    stored.to_hdf(path, key="df_with_missing", mode="w")
+    data = read_labeled_data(path)
+    with pytest.raises(ValueError):  # control: the model cannot be built
+        _ = data.labeled_data
+
+    at = node_location(HUMAN_LABELS.schema_id, Path("labeled-data", "s1", path.name))
+
+    assert validate_labeled_data_file(data, at)
