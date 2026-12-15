@@ -339,16 +339,29 @@ def test_selecting_no_frame_keeps_the_descriptor(likelihood: bool) -> None:
     assert selected.descriptor == labels.descriptor
 
 
-def test_one_of_two_frames_sharing_a_path_can_be_selected() -> None:
-    # A repeated frame, as dropduplicatesinannotatinfiles removes: positions tell the copies apart, paths cannot.
+def _listing_frame_0_twice(build: str) -> LabeledData:
+    if build == "from_long_df":
+        df = _long()
+        df["image"] = pd.Categorical(["img0.png"] * len(df))
+        return LabeledData.from_long_df(df, descriptor=_descriptor())
+    return LabeledData.from_arrays(replace(_labels().to_arrays(), frames=(FRAME_0, FRAME_0)))
+
+
+@pytest.mark.parametrize("build", ["from_long_df", "from_arrays"])
+def test_labels_listing_a_frame_twice_have_no_model(build: str) -> None:
+    # As dropduplicatesinannotatinfiles would repair: keeping one copy picks its values, which the model never does.
+    with pytest.raises(ValueError, match=re.escape(f"Frame {FRAME_0} is at frame_positions [0, 1]")):
+        _listing_frame_0_twice(build)
+
+
+def test_frames_are_the_same_only_when_their_parts_are_equal_as_text() -> None:
+    # On a case-insensitive filesystem both may name one image; that is a project fact, not the labels'.
     df = _long()
-    df["image"] = pd.Categorical(["img0.png"] * len(df))
+    df["image"] = pd.Categorical(df["image"].astype(str).replace({"img1.png": "IMG0.png"}))
+
     labels = LabeledData.from_long_df(df, descriptor=_descriptor())
 
-    selected = labels.select(frame_positions=[0])
-
-    assert labels.frames == (FRAME_0, FRAME_0)
-    assert selected.frames == (FRAME_0,)
+    assert labels.frames == (FRAME_0, ("labeled-data", "s1", "IMG0.png"))
 
 
 @pytest.mark.parametrize(

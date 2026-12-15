@@ -165,6 +165,21 @@ def test_names_stored_as_integers_become_text_and_keep_their_values() -> None:
     assert long[["x", "y"]].to_numpy().tolist() == [[1.0, 2.0], [3.0, 4.0]]
 
 
+@pytest.mark.parametrize(
+    "index",
+    [
+        pd.MultiIndex.from_tuples([("labeled-data", "s1", "img0.png")] * 2),
+        ["labeled-data/s1/img0.png", "labeled-data\\s1\\img0.png"],
+        pd.MultiIndex.from_tuples([("labeled-data", 2019, "img0.png"), ("labeled-data", "2019", "img0.png")]),
+    ],
+    ids=["same_parts", "flat_paths_with_either_separator", "integer_and_text_part"],
+)
+def test_a_table_listing_a_frame_twice_has_no_model(index: object) -> None:
+    # Compared once read as frames: a separator or an integer part is how a frame is stored, not which it is.
+    with pytest.raises(ValueError, match=r"is at frame_positions \[0, 1\]; each frame is listed once"):
+        _single_animal([[1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 8.0]], index)
+
+
 def test_a_header_with_no_rows_is_a_model_holding_the_headers_keypoints() -> None:
     labels = _single_animal([], pd.Index([], dtype=object))
 

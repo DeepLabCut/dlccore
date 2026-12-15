@@ -295,9 +295,10 @@ def _check_frames_listed_once(df: pd.DataFrame) -> None:
     repeats = starts[starts.duplicated(list(FRAME_COLUMNS), keep=False)]
     if repeats.empty:
         return
-    parts = repeats[list(FRAME_COLUMNS)].astype(str)
-    frame = tuple(parts.iloc[0])
-    positions = repeats.loc[(parts == frame).all(axis=1), "frame_position"].tolist()
+    parts = repeats[list(FRAME_COLUMNS)]
+    first = parts.iloc[0]
+    positions = repeats.loc[(parts == first).all(axis=1), "frame_position"].tolist()
+    frame = tuple(str(part) for part in first)
     raise ValueError(f"Frame {frame} is at frame_positions {positions}; each frame is listed once.")
 
 
