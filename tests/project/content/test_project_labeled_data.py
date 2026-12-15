@@ -270,12 +270,12 @@ def test_a_csv_twin_missing_a_frame_of_its_h5_read_through_octopus_is_reported(v
     path = _session(valid_project) / HUMAN_H5
     table = read_labeled_data(path).labeled_data
     long = table.to_long_df()
-    long.loc[long["frame_index"] == 0, ["x", "y"]] = np.nan
+    long.loc[long["frame_position"] == 0, ["x", "y"]] = np.nan
     with pytest.warns(UserWarning, match="reads back without it"):
         write_labeled_data(
             LabeledData.from_long_df(long, descriptor=table.descriptor), path, replaces=read_labeled_data(path).stat
         )
-    assert len(read_labeled_data(path.with_name(HUMAN_CSV)).frames) == long["frame_index"].nunique() - 1
+    assert len(read_labeled_data(path.with_name(HUMAN_CSV)).frames) == long["frame_position"].nunique() - 1
 
     assert _human_labels_findings(valid_project, HUMAN_CSV)
 
