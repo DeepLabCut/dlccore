@@ -106,12 +106,6 @@ class KeypointIdentifiers(Sequence[KeypointIdentifier]):
         return len(self.identifiers)
 
     @property
-    def multi_animal(self) -> bool:
-        """Whether the identifiers name individuals."""
-
-        return any(identifier.individual is not None for identifier in self.identifiers)
-
-    @property
     def individuals(self) -> tuple[str, ...]:
         """Individuals in first-seen order, without DeepLabCut's unique-bodyparts bucket; empty for single-animal."""
 

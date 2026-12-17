@@ -88,7 +88,6 @@ def test_individuals_are_named_on_every_keypoint_or_none() -> None:
 def test_multi_animal_keypoints_name_their_individuals_and_bodyparts() -> None:
     keypoints = KeypointIdentifiers(MULTI)
 
-    assert keypoints.multi_animal
     assert keypoints.individuals == ("a", "b")
     assert keypoints.bodyparts == ("nose", "tail")
     assert keypoints.unique_bodyparts == ("corner",)
@@ -97,7 +96,6 @@ def test_multi_animal_keypoints_name_their_individuals_and_bodyparts() -> None:
 def test_single_animal_keypoints_have_bodyparts_and_no_individuals() -> None:
     keypoints = KeypointIdentifiers(SINGLE)
 
-    assert not keypoints.multi_animal
     assert (keypoints.individuals, keypoints.bodyparts, keypoints.unique_bodyparts) == ((), ("nose", "tail"), ())
 
 
