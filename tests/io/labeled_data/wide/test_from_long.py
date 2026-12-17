@@ -12,7 +12,9 @@
 
 import numpy as np
 import pandas as pd
+import pytest
 
+from dlccore.io.labeled_data import KeypointDataFields, LabeledDataArrays, LabeledDataDescriptor
 from dlccore.io.labeled_data._wide.from_long import long_to_wide
 from dlccore.io.labeled_data._wide.to_long import wide_df_to_long
 from dlccore.io.labeled_data.long.model import LabeledData
@@ -96,3 +98,25 @@ def test_unique_bodyparts_go_back_under_single_and_round_trip() -> None:
     assert list(wide.columns) == columns
     assert wide_df_to_long(wide).descriptor == labels.descriptor
     pd.testing.assert_frame_equal(wide_df_to_long(wide).to_long_df(), labels.to_long_df())
+
+
+def test_labels_of_unique_bodyparts_only_are_refused_as_their_individuals_would_be_lost() -> None:
+    # Written, the header would hold only "single" and read back as labels without individuals.
+    descriptor = LabeledDataDescriptor(
+        scorer="Sc",
+        bodyparts=(),
+        individuals=("m1",),
+        unique_bodyparts=("led",),
+        data_fields=KeypointDataFields.make_2d(with_likelihood=False),
+    )
+    labels = LabeledData.from_arrays(
+        LabeledDataArrays(
+            frames=(("labeled-data", "s1", "img0.png"),),
+            descriptor=descriptor,
+            xy=np.ones((1, 1, 2), dtype="float32"),
+            likelihood=None,
+        )
+    )
+
+    with pytest.raises(ValueError, match=r"Cannot write a wide table: individuals \('m1',\) have no bodyparts"):
+        long_to_wide(labels)

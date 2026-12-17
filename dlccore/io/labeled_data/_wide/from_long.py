@@ -18,6 +18,7 @@ import pandas as pd
 from dlccore.io.labeled_data._wide.header import MULTI_ANIMAL_LEVELS, SINGLE_ANIMAL_LEVELS
 from dlccore.io.labeled_data._wide.identifiers import wide_individual
 from dlccore.io.labeled_data.long.model import FRAME_COLUMNS, LabeledData
+from dlccore.io.labeled_data.model import UNIQUE_BODYPARTS_INDIVIDUAL
 
 
 def long_to_wide(labels: LabeledData) -> pd.DataFrame:
@@ -29,10 +30,23 @@ def long_to_wide(labels: LabeledData) -> pd.DataFrame:
 
     Args:
         labels: The labels to write.
+
+    Raises:
+        ValueError: If the labels have individuals but no bodyparts per individual: the wide header names an
+            individual only through its bodyparts' columns, so the individuals would be lost.
     """
 
-    long = labels.to_long_df()
     descriptor = labels.descriptor
+    if descriptor.individuals and not descriptor.bodyparts:
+        raise ValueError(
+            f"Cannot write a wide table: individuals {descriptor.individuals} have no bodyparts, so the file would "
+            "lose them. A wide table has one column per (individual, bodypart), with unique bodyparts under "
+            f"{UNIQUE_BODYPARTS_INDIVIDUAL!r}. "
+            "An individual without bodyparts cannot get a column, so reading the file "
+            "back would lose the individual."
+        )
+
+    long = labels.to_long_df()
     keypoints = descriptor.keypoints()
     coords = descriptor.data_fields.names
     n_frames, n_keypoints = long["frame_position"].nunique(), len(keypoints)
