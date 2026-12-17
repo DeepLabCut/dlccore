@@ -161,7 +161,8 @@ class LabeledDataDescriptor:
 
     Attributes:
         scorer: Who or what labeled the data.
-        bodyparts: Bodyparts labeled per individual, or every bodypart for single-animal labels, in order.
+        bodyparts: Bodyparts labeled per individual, or every bodypart for single-animal labels, in order; may be
+            empty when there are unique bodyparts.
         individuals: In order; empty for single-animal labels.
         unique_bodyparts: In order; empty unless there are individuals.
         data_fields: What each keypoint stores.
@@ -178,7 +179,8 @@ class LabeledDataDescriptor:
 
         Raises:
             ValueError: If the scorer is empty, a name repeats within a field, a bodypart is also a unique
-                bodypart, unique bodyparts come without individuals, or an individual is named ``"single"``.
+                bodypart, unique bodyparts come without individuals, there are no keypoints, or an individual is
+                named ``"single"``.
         """
 
         for name in ("bodyparts", "individuals", "unique_bodyparts"):
@@ -198,6 +200,11 @@ class LabeledDataDescriptor:
             raise ValueError(
                 f"Unique bodyparts {self.unique_bodyparts} without individuals; single-animal labels list every "
                 "bodypart in bodyparts."
+            )
+        if not self.bodyparts and not self.unique_bodyparts:
+            raise ValueError(
+                "bodyparts and unique_bodyparts are both empty; labeled data needs at least one bodypart or unique "
+                "bodypart."
             )
         if UNIQUE_BODYPARTS_INDIVIDUAL in self.individuals:
             raise ValueError(

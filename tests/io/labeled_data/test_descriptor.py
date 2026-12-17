@@ -137,6 +137,8 @@ def test_json_naming_single_as_an_individual_is_refused() -> None:
         ),
         ({"scorer": "me", "bodyparts": ("nose",), "unique_bodyparts": ("led",)}, "without individuals"),
         ({"scorer": "me", "bodyparts": ("nose",), "individuals": ("a", "single")}, "cannot name an individual"),
+        ({"scorer": "me", "bodyparts": ()}, "both empty"),
+        ({"scorer": "me", "bodyparts": (), "individuals": ("a",)}, "both empty"),
     ],
     ids=[
         "empty_scorer",
@@ -146,8 +148,19 @@ def test_json_naming_single_as_an_individual_is_refused() -> None:
         "bodypart_also_unique",
         "unique_without_individuals",
         "single_as_individual",
+        "no_keypoints",
+        "individuals_without_keypoints",
     ],
 )
 def test_a_description_no_labels_file_can_hold_is_refused(fields: dict, message: str) -> None:
     with pytest.raises(ValueError, match=message):
         LabeledDataDescriptor(**fields, data_fields=HUMAN)
+
+
+def test_labels_of_unique_bodyparts_only_have_no_bodyparts_per_individual() -> None:
+    descriptor = LabeledDataDescriptor(
+        scorer="me", bodyparts=(), individuals=("a",), unique_bodyparts=("led",), data_fields=HUMAN
+    )
+
+    assert descriptor.n_bodyparts == 0
+    assert [k.bodypart for k in descriptor.keypoints()] == ["led"]
