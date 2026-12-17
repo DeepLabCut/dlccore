@@ -33,6 +33,7 @@ from dlccore.io.labeled_data.model import (
 )
 
 if TYPE_CHECKING:
+    from dlccore.io.labeled_data._wide.header import WideHeader
     from dlccore.io.labeled_data.arrays.from_long import LabeledDataArrays
 
 FRAME_COLUMNS = ("folder", "dataset", "image")
@@ -264,10 +265,19 @@ class LabeledData:
 
         return long_to_arrays(self)
 
-    def to_wide_df(self) -> pd.DataFrame:
+    def to_wide_df(self, *, header: WideHeader) -> pd.DataFrame:
+        """The wide table with the column header given.
+
+        Args:
+            header: ``THREE_LEVELS`` drops the individual's name; ``FOUR_LEVELS`` keeps every individual.
+
+        Raises:
+            ValueError: If the labels do not fit ``header``; see ``WideHeader``.
+        """
+
         from dlccore.io.labeled_data._wide.from_long import long_to_wide
 
-        return long_to_wide(self)
+        return long_to_wide(self, header=header)
 
     def to_long_df(self) -> pd.DataFrame:
         """A copy of the table, rows ordered by frame then keypoint.

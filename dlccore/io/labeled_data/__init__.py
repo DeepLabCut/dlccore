@@ -34,6 +34,7 @@ Imports no format eagerly.
 # - NWB
 # - NPZ
 
+from dlccore.io.labeled_data._wide.header import WideHeader
 from dlccore.io.labeled_data.arrays.from_long import LabeledDataArrays
 from dlccore.io.labeled_data.long.model import LABELED_DATA_LONG_VERSION, LabeledData
 from dlccore.io.labeled_data.model import (
@@ -53,4 +54,5 @@ __all__ = [
     "LabeledData",
     "LabeledDataArrays",
     "LabeledDataDescriptor",
+    "WideHeader",
 ]

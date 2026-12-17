@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from dlccore.io.labeled_data import KeypointDataFields, LabeledDataDescriptor
+from dlccore.io.labeled_data import KeypointDataFields, LabeledDataDescriptor, WideHeader
 from dlccore.io.labeled_data._wide.to_long import wide_df_to_long
 from dlccore.io.labeled_data.long.model import LabeledData
 
@@ -281,7 +281,7 @@ def test_float32_or_float64_values_are_read_as_each_columns_type_quietly(
     # The wide view holds each column's type; values are unchanged, as each fits in float32.
     column_types = {column: "float64" if column[-1] == "likelihood" else "float32" for column in stored.columns}
     pd.testing.assert_frame_equal(
-        labels.to_wide_df().reset_index(drop=True),
+        labels.to_wide_df(header=WideHeader.THREE_LEVELS).reset_index(drop=True),
         stored.astype(column_types).reset_index(drop=True),
         check_exact=True,
     )

@@ -33,6 +33,19 @@ MULTI_ANIMAL_LEVELS = ("scorer", "individuals", "bodyparts", "coords")
 _T = TypeVar("_T")
 
 
+class WideHeader(str, Enum):
+    """The column header of DeepLabCut's wide table, to be picked by writers.
+
+    ``THREE_LEVELS`` is ``(scorer, bodyparts, coords)``: one individual and no unique bodyparts.
+    ``FOUR_LEVELS`` is ``(scorer, individuals, bodyparts, coords)``.
+    """
+
+    # TODO: Remove once the latest DeepLabCut release reads labels through dlccore; single-animal labels are then
+    # written with four levels.
+    THREE_LEVELS = "three_levels"  # Legacy single-animal format
+    FOUR_LEVELS = "four_levels"  # Legacy multi-animal format
+
+
 class LabeledDataHeaderShape(str, Enum):
     """Column layouts used by a header, if recognised."""
 

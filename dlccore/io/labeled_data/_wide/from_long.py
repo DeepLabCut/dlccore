@@ -15,13 +15,15 @@ from __future__ import annotations
 
 import pandas as pd
 
-from dlccore.io.labeled_data._wide.header import MULTI_ANIMAL_LEVELS, SINGLE_ANIMAL_LEVELS
+from dlccore.io.labeled_data._wide.header import MULTI_ANIMAL_LEVELS, SINGLE_ANIMAL_LEVELS, WideHeader
 from dlccore.io.labeled_data._wide.identifiers import wide_individual
 from dlccore.io.labeled_data.long.model import FRAME_COLUMNS, LabeledData
-from dlccore.io.labeled_data.model import UNIQUE_BODYPARTS_INDIVIDUAL
+from dlccore.io.labeled_data.model import UNIQUE_BODYPARTS_INDIVIDUAL, LabeledDataDescriptor
+
+_LEVEL_NAMES = {WideHeader.THREE_LEVELS: SINGLE_ANIMAL_LEVELS, WideHeader.FOUR_LEVELS: MULTI_ANIMAL_LEVELS}
 
 
-def long_to_wide(labels: LabeledData) -> pd.DataFrame:
+def long_to_wide(labels: LabeledData, *, header: WideHeader) -> pd.DataFrame:
     """Return the wide table DeepLabCut writes today for these labels.
 
     One row per frame, indexed by path parts.
@@ -30,13 +32,16 @@ def long_to_wide(labels: LabeledData) -> pd.DataFrame:
 
     Args:
         labels: The labels to write.
+        header: The column header to write; ``THREE_LEVELS`` drops the individual's name.
 
     Raises:
-        ValueError: If the labels have individuals but no bodyparts per individual: the wide header names an
-            individual only through its bodyparts' columns, so the individuals would be lost.
+        ValueError: If the labels do not fit ``header`` (see ``_check_fits``), or have individuals but no bodyparts
+            per individual: the wide header has one column per (individual, bodypart), so an individual without
+            bodyparts has no column and would be lost.
     """
 
     descriptor = labels.descriptor
+    _check_fits(descriptor, header)
     if descriptor.individuals and not descriptor.bodyparts:
         raise ValueError(
             f"Cannot write a wide table: individuals {descriptor.individuals} have no bodyparts, so the file would "
@@ -57,14 +62,15 @@ def long_to_wide(labels: LabeledData) -> pd.DataFrame:
 
     # The column header is built from the descriptor, not from the rows; labels with no frames
     # are written as a header-only file. Unique bodyparts go back under "single".
-    levels = [
-        [descriptor.scorer] * n_keypoints,
-        *([[wide_individual(k) for k in keypoints]] if descriptor.multi_animal else []),
-        [k.bodypart for k in keypoints],
-    ]
+    names = _LEVEL_NAMES[header]
+    per_keypoint = {
+        "scorer": [descriptor.scorer] * n_keypoints,
+        "individuals": [wide_individual(k) for k in keypoints],
+        "bodyparts": [k.bodypart for k in keypoints],
+    }
     columns = pd.MultiIndex.from_arrays(
-        [*(pd.Index(values).repeat(len(coords)) for values in levels), list(coords) * n_keypoints],
-        names=MULTI_ANIMAL_LEVELS if descriptor.multi_animal else SINGLE_ANIMAL_LEVELS,
+        [*(pd.Index(per_keypoint[name]).repeat(len(coords)) for name in names[:-1]), list(coords) * n_keypoints],
+        names=names,
     )
     index = pd.MultiIndex.from_arrays([frames[name].astype(str).to_numpy() for name in FRAME_COLUMNS])
     values = long[list(coords)].to_numpy().reshape(n_frames, n_keypoints * len(coords))
@@ -74,3 +80,23 @@ def long_to_wide(labels: LabeledData) -> pd.DataFrame:
     if len(set(dtypes.values())) > 1:
         wide = wide.astype(dict(zip(columns, [dtypes[coord] for coord in coords] * n_keypoints, strict=True)))
     return wide
+
+
+def _check_fits(descriptor: LabeledDataDescriptor, header: WideHeader) -> None:
+    """Raise if ``header`` cannot hold the labels ``descriptor`` describes."""
+
+    if header is WideHeader.THREE_LEVELS:
+        if len(descriptor.individuals) > 1:
+            raise ValueError(
+                f"Cannot write a three-level wide table: it has no individuals level, so it holds one individual, "
+                f"and the labels have {len(descriptor.individuals)} {descriptor.individuals}. Write four levels."
+            )
+        if descriptor.unique_bodyparts:
+            raise ValueError(
+                f"Cannot write a three-level wide table: unique bodyparts {descriptor.unique_bodyparts} are stored "
+                f"under the individual {UNIQUE_BODYPARTS_INDIVIDUAL!r}, which needs the individuals level. Write four "
+                "levels."
+            )
+    elif not descriptor.individuals:
+        # TODO: Remove once single-animal labels have a default individual.
+        raise ValueError("Cannot write a four-level wide table: the labels have no individuals. Write three levels.")
