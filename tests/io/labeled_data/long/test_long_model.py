@@ -21,7 +21,7 @@ import pytest
 from dlccore.io.labeled_data import KeypointDataFields, LabeledDataDescriptor
 from dlccore.io.labeled_data.long.model import LABELED_DATA_LONG_VERSION, LabeledData, unique_bodypart_rows
 
-TEXT_COLUMNS = ("folder", "dataset", "image", "individual", "bodypart")
+TEXT_COLUMNS = ("folder", "dataset", "image", "individual", "bodypart", "scope")
 # What each long-format version holds, multi-animal with likelihood: columns in order, with their dtypes.
 LONG_FORMATS = {
     "0.0": [
@@ -57,6 +57,7 @@ def _long(*, multi: bool = False, likelihood: bool = False, unique: bool = False
                 "image": image,
                 "individual": keypoint.individual,
                 "bodypart": keypoint.bodypart,
+                "scope": keypoint.scope.value,
                 "x": 1.0 + frame_position,
                 "y": np.nan,
                 "likelihood": 0.5,
@@ -72,6 +73,7 @@ def _long(*, multi: bool = False, likelihood: bool = False, unique: bool = False
     for column in TEXT_COLUMNS:
         if column in df.columns:
             df[column] = df[column].astype("category")
+    df["scope"] = df["scope"].astype(pd.CategoricalDtype(["individual", "unique"]))
     return df
 
 
@@ -196,6 +198,22 @@ def _two_indices_one_keypoint(df: pd.DataFrame) -> pd.DataFrame:
     return df.assign(bodypart=pd.Categorical(["nose"] * 4))
 
 
+def _drop_scope(df: pd.DataFrame) -> pd.DataFrame:
+    return df.drop(columns="scope")
+
+
+def _scope_as_object(df: pd.DataFrame) -> pd.DataFrame:
+    return df.assign(scope=df["scope"].astype(object))
+
+
+def _missing_scope(df: pd.DataFrame) -> pd.DataFrame:
+    return df.assign(scope=df["scope"].where(df.index != 0))
+
+
+def _scope_disagrees(df: pd.DataFrame) -> pd.DataFrame:
+    return df.assign(scope=pd.Categorical(["individual", "unique", "individual", "individual"]))
+
+
 @pytest.mark.parametrize(
     ("break_contract", "message"),
     [
@@ -214,6 +232,10 @@ def _two_indices_one_keypoint(df: pd.DataFrame) -> pd.DataFrame:
         (_frame_parts_disagree, re.escape("frame_position 0 disagree on ['image']")),
         (_keypoint_names_disagree, "Row 2 has bodypart 'ear'; keypoint_position 0 is"),
         (_two_indices_one_keypoint, "Row 1 has bodypart 'nose'; keypoint_position 1 is"),
+        (_drop_scope, "Columns"),
+        (_scope_as_object, "Column 'scope' is object; it must be categorical"),
+        (_missing_scope, "Column 'scope' is missing at row 0"),
+        (_scope_disagrees, "Row 1 has scope 'unique'; keypoint_position 1 is"),
     ],
 )
 def test_a_table_breaking_the_contract_is_refused_with_the_rule(
@@ -241,6 +263,29 @@ def test_a_descriptor_disagreeing_with_the_rows_is_refused(changes: dict[str, ob
 
     with pytest.raises(ValueError, match=message):
         LabeledData.from_long_df(_long(multi=True, unique=True), descriptor=descriptor)
+
+
+def test_a_unique_bodypart_naming_the_individual_scope_is_refused() -> None:
+    df = _long(multi=True, unique=True)
+    df["scope"] = pd.Categorical(["individual"] * len(df))
+
+    with pytest.raises(ValueError, match="Row 2 has scope 'individual'; keypoint_position 2 is"):
+        LabeledData.from_long_df(df, descriptor=_descriptor(multi=True, unique=True))
+
+
+@pytest.mark.parametrize(("multi", "unique"), [(False, False), (True, True)], ids=["single", "multi_unique"])
+def test_scope_always_holds_every_scope_as_categories_in_declaration_order(*, multi: bool, unique: bool) -> None:
+    # A closed vocabulary: tables from any labels concatenate without widening the categories.
+    df = _long(multi=multi, unique=unique)
+    df["scope"] = df["scope"].cat.set_categories(["unique", "ghost", "individual"])
+
+    long = LabeledData.from_long_df(df, descriptor=_descriptor(multi=multi, unique=unique)).to_long_df()
+
+    assert list(long["scope"].cat.categories) == ["individual", "unique"]
+    assert LabeledData.without_frames(_descriptor()).to_long_df()["scope"].cat.categories.tolist() == [
+        "individual",
+        "unique",
+    ]
 
 
 def test_a_unique_bodypart_has_no_individual() -> None:

@@ -25,6 +25,7 @@ from dlccore.io.labeled_data.model import (
     LIKELIHOOD_COORD,
     POSITION_COORDS,
     VALUE_DTYPES,
+    BodypartScope,
     FramePath,
     KeypointName,
     LabeledDataDescriptor,
@@ -35,8 +36,10 @@ if TYPE_CHECKING:
     from dlccore.io.labeled_data.arrays.from_long import LabeledDataArrays
 
 FRAME_COLUMNS = ("folder", "dataset", "image")
-SINGLE_ANIMAL_KEYPOINT_COLUMNS = ("bodypart",)
-MULTI_ANIMAL_KEYPOINT_COLUMNS = ("individual", "bodypart")
+SINGLE_ANIMAL_KEYPOINT_COLUMNS = ("bodypart", "scope")
+MULTI_ANIMAL_KEYPOINT_COLUMNS = ("individual", "bodypart", "scope")
+SCOPE_DTYPE = pd.CategoricalDtype([scope.value for scope in BodypartScope])  # Closed vocabulary. Uses pandas for now.
+
 # Positions in this collection, 0..n-1: in ``frames`` and in ``descriptor.keypoints()``.
 # A property of the labels as they are in memory.
 # Does not refer to a specific frame or keypoint, as an operation returning new labels renumbers them.
@@ -85,8 +88,9 @@ class LabeledData:
 
         Args:
             df: One row per frame and keypoint, in the descriptor's schema; any column and row order.
-            descriptor: The labels' identity and data fields. Row keypoints must be ``descriptor.keypoints()``,
-                ``keypoint_position`` saying which.
+            descriptor: The labels' identity and data fields.
+                For each row, ``individual`` / ``bodypart`` / ``scope`` must match
+                ``descriptor.keypoints()[keypoint_position]``.
 
         Raises:
             ValueError: on the first broken rule: columns, dtypes, density, keypoints that disagree with
@@ -212,9 +216,11 @@ class LabeledData:
     def to_long_df(self) -> pd.DataFrame:
         """A copy of the table, rows ordered by frame then keypoint.
 
-        The table names no scorer: the scorer and the rest of the identity are in ``descriptor``, so keep it beside
-        an exported table. In a multi-animal table, ``individual`` is missing exactly at the unique bodyparts
-        (``unique_bodypart_rows``); a missing entry reads back as ``nan``, not ``None``.
+        The table does not include a scorer; the scorer and the rest of the identity are in ``descriptor``,
+        so keep it beside the table if needed.
+        In a multi-animal table, ``individual`` is missing exactly at the unique bodyparts
+        (``unique_bodypart_rows``) and missing entries read as ``nan``.
+        ``scope`` uses the ``BodypartScope`` categorical enumeration.
 
         ``frame_position`` and ``keypoint_position`` are positions in ``frames`` and ``descriptor.keypoints()``, as
         these labels hold them; operations returning new labels, such as ``select``, renumber them. They are not
@@ -243,6 +249,7 @@ def identity_values(keypoints: Sequence[KeypointName], *, multi_animal: bool) ->
     values = {
         "individual": [k.individual for k in keypoints],
         "bodypart": [k.bodypart for k in keypoints],
+        "scope": [k.scope.value for k in keypoints],
     }
     columns = MULTI_ANIMAL_KEYPOINT_COLUMNS if multi_animal else SINGLE_ANIMAL_KEYPOINT_COLUMNS
     return {name: values[name] for name in columns}
@@ -282,10 +289,13 @@ def _checked(df: pd.DataFrame, descriptor: LabeledDataDescriptor) -> pd.DataFram
         raise ValueError(f"Rows with frame_position {int(value)} disagree on {columns}.")
 
     _check_frames_listed_once(checked)
-    _check_keypoints(checked, keypoints, keypoint_columns)
+    _check_keypoints(checked, keypoints, identity_values(keypoints, multi_animal=descriptor.multi_animal))
 
-    # One representation per dataset: only the categories in use, in sorted order.
+    # One representation per dataset: names keep only the categories in use, in sorted order; scope keeps all.
     for column in text_columns:
+        if column == "scope":
+            checked[column] = checked[column].cat.set_categories(SCOPE_DTYPE.categories)
+            continue
         used = checked[column].cat.remove_unused_categories()
         checked[column] = used.cat.reorder_categories(sorted(used.cat.categories))
 
@@ -309,12 +319,17 @@ def _check_frames_listed_once(df: pd.DataFrame) -> None:
     raise ValueError(f"Frame {frame} is at frame_positions {positions}; each frame is listed once.")
 
 
-def _check_keypoints(df: pd.DataFrame, keypoints: Sequence[KeypointName], columns: Sequence[str]) -> None:
-    """Raise naming the first row whose keypoint is not ``keypoints[keypoint_position]``."""
+def _check_keypoints(
+    df: pd.DataFrame, keypoints: Sequence[KeypointName], identities: dict[str, list[str | None]]
+) -> None:
+    """Raise for rows where a keypoint is not ``keypoints[keypoint_position]``.
+
+    ``identities`` holds keypoint identity columns, as provided by ``identity_values``.
+    """
 
     positions = df["keypoint_position"].to_numpy()
-    for column in columns:
-        expected = np.array([getattr(k, column) for k in keypoints], dtype=object)[positions]
+    for column, values in identities.items():
+        expected = np.array(values, dtype=object)[positions]
         actual = df[column].astype(object).where(df[column].notna(), None).to_numpy()
         if wrong := np.flatnonzero(actual != expected).tolist():
             row = wrong[0]
