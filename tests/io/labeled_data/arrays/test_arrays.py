@@ -19,7 +19,10 @@ from dlccore.io.labeled_data import KeypointDataFields, LabeledData, LabeledData
 
 FRAMES = (("labeled-data", "s1", "img0.png"), ("labeled-data", "s1", "img1.png"))
 DESCRIPTOR = LabeledDataDescriptor(
-    scorer="Sc", bodyparts=("nose", "tail", "ear"), data_fields=KeypointDataFields.make_2d(with_likelihood=True)
+    scorer="Sc",
+    bodyparts=("nose", "tail", "ear"),
+    individuals=("mouse",),
+    data_fields=KeypointDataFields.make_2d(with_likelihood=True),
 )
 
 
@@ -155,10 +158,11 @@ def test_unique_follows_unique_bodyparts() -> None:
         np.testing.assert_array_equal(unique[:, u], arrays.xy[:, POSITION[None, bodypart]])
 
 
-def test_single_animal_labels_have_no_individuals_and_no_unique_bodyparts() -> None:
+def test_single_animal_labels_are_one_individual_and_no_unique_bodyparts() -> None:
     arrays = _numbered(replace(DESCRIPTOR, data_fields=KeypointDataFields.make_2d(with_likelihood=False)))
 
-    assert arrays.per_individual() is None
+    assert arrays.per_individual().shape == (2, 1, 3, 2)
+    np.testing.assert_array_equal(arrays.per_individual()[:, 0], arrays.xy)
     assert arrays.unique().shape == (2, 0, 2)
 
 

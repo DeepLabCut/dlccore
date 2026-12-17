@@ -9,7 +9,15 @@
 # Licensed under GNU Lesser General Public License v3.0
 #
 
-"""DeepLabCut's labeled-data model: what is true in any file format."""
+"""DeepLabCut's labeled-data model: what is true in any file format.
+
+Single-animal labels are labels with one individual. Do not branch on single- versus multi-animal; use the number of
+individuals. The split is DeepLabCut history, not a property of the data, and is being phased out.
+
+It remains only where DeepLabCut's formats still require it today:
+- Config ``multianimalproject`` (read by ``LabeledDataDescriptor.from_config``)
+- The wide table's three-level header (``_wide``, ``WideHeader.THREE_LEVELS``)
+"""
 
 from __future__ import annotations
 
@@ -139,7 +147,7 @@ class KeypointDataFields:
 class KeypointName(NamedTuple):
     """One entry of ``LabeledDataDescriptor.keypoints()``.
 
-    ``individual`` is ``None`` for single-animal labels and for unique bodyparts.
+    ``individual`` is ``None`` exactly for unique bodyparts.
     ``scope`` indicates whether the keypoint belongs to an individual or is a unique bodypart.
     """
 
@@ -152,25 +160,23 @@ class KeypointName(NamedTuple):
 class LabeledDataDescriptor:
     """``config.yaml``-style labeled data descriptor.
 
-    Single-animal labels have no individuals, and their bodyparts are the config ``bodyparts``.
-    Multi-animal labels have ``individuals``, every one labeled with a set of shared ``bodyparts``
-    (``multianimalbodyparts``), and may have ``unique_bodyparts`` (``uniquebodyparts``), labeled once per frame and
-    owned by no individual.
+    Labels have one or more ``individuals``, every one labeled with a set of shared ``bodyparts``, and may have
+    ``unique_bodyparts`` (``uniquebodyparts``), labeled once per frame and owned by no individual. Single-animal
+    labels are labels with one individual.
     Compared and hashed by value.
     For JSON, use ``pydantic.TypeAdapter(LabeledDataDescriptor)``.
 
     Attributes:
         scorer: Who or what labeled the data.
-        bodyparts: Bodyparts labeled per individual, or every bodypart for single-animal labels, in order; may be
-            empty when there are unique bodyparts.
-        individuals: In order; empty for single-animal labels.
-        unique_bodyparts: In order; empty unless there are individuals.
+        bodyparts: Bodyparts labeled per individual, in order; may be empty when there are unique bodyparts.
+        individuals: In order; at least one.
+        unique_bodyparts: In order.
         data_fields: What each keypoint stores.
     """
 
     scorer: str
     bodyparts: tuple[str, ...]
-    individuals: tuple[str, ...] = ()
+    individuals: tuple[str, ...]
     unique_bodyparts: tuple[str, ...] = ()
     data_fields: KeypointDataFields
 
@@ -179,7 +185,7 @@ class LabeledDataDescriptor:
 
         Raises:
             ValueError: If the scorer or a name is empty, a name repeats within a field, a bodypart is also a unique
-                bodypart, unique bodyparts come without individuals, there are no keypoints, or an individual is
+                bodypart, there are no individuals, there are no keypoints, or an individual is
                 named ``UNIQUE_BODYPARTS_INDIVIDUAL``.
         """
 
@@ -198,11 +204,8 @@ class LabeledDataDescriptor:
         both = next((bodypart for bodypart in self.bodyparts if bodypart in self.unique_bodyparts), None)
         if both is not None:
             raise ValueError(f"{both!r} is both a bodypart and a unique bodypart; it can only be one.")
-        if self.unique_bodyparts and not self.individuals:
-            raise ValueError(
-                f"Unique bodyparts {self.unique_bodyparts} without individuals; single-animal labels list every "
-                "bodypart in bodyparts."
-            )
+        if not self.individuals:
+            raise ValueError("individuals is empty; labeled data has at least one individual.")
         if not self.bodyparts and not self.unique_bodyparts:
             raise ValueError(
                 "bodyparts and unique_bodyparts are both empty; labeled data needs at least one bodypart or unique "
@@ -219,18 +222,28 @@ class LabeledDataDescriptor:
         """The human labels a project's config describes: its scorer and keypoints, and ``x, y`` per keypoint.
 
         Multi-animal projects take ``individuals``, ``multianimalbodyparts`` and ``uniquebodyparts``; single-animal
-        projects take ``bodyparts``.
+        projects take their one individual and ``bodyparts``.
 
         Raises:
-            ValueError: If a multi-animal project lists no individuals, or the config describes no valid labels
-                (see ``__post_init__``).
+            ValueError: If the project lists no individuals, a single-animal project lists several, or the config
+                describes no valid labels (see ``__post_init__``).
         """
 
         data_fields = KeypointDataFields.make_2d(with_likelihood=False)
-        if not config.multianimalproject:
-            return cls(scorer=config.scorer, bodyparts=tuple(config.bodyparts), data_fields=data_fields)
         if not config.individuals:
-            raise ValueError("The multi-animal project lists no individuals.")
+            raise ValueError("The project lists no individuals.")
+        if not config.multianimalproject:
+            if len(config.individuals) > 1:
+                raise ValueError(
+                    f"The single-animal project lists {len(config.individuals)} individuals {config.individuals}; "
+                    "it has one."
+                )
+            return cls(
+                scorer=config.scorer,
+                bodyparts=tuple(config.bodyparts),
+                individuals=tuple(config.individuals),
+                data_fields=data_fields,
+            )
         return cls(
             scorer=config.scorer,
             bodyparts=tuple(config.multianimalbodyparts),

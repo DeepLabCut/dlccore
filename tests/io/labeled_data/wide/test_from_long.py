@@ -10,14 +10,13 @@
 #
 
 
-import re
-
 import numpy as np
 import pandas as pd
 import pytest
 
 from dlccore.io.labeled_data import KeypointDataFields, LabeledDataArrays, LabeledDataDescriptor, WideHeader
 from dlccore.io.labeled_data._wide.from_long import long_to_wide
+from dlccore.io.labeled_data._wide.header import DEFAULT_INDIVIDUAL
 from dlccore.io.labeled_data._wide.to_long import wide_df_to_long
 from dlccore.io.labeled_data.long.model import LabeledData
 
@@ -172,20 +171,24 @@ def test_three_levels_refuse_labels_they_cannot_hold(labels: LabeledData, messag
         labels.to_wide_df(header=WideHeader.THREE_LEVELS)
 
 
-def test_four_levels_refuse_labels_naming_no_individual() -> None:
-    labels = _labels(_single_animal_columns(), [[1.0, 2.0, 3.0, 4.0]], PARTS[:1], SINGLE_ANIMAL_LEVELS)
-
-    with pytest.raises(ValueError, match=re.escape("the labels have no individuals. Write three levels.")):
-        labels.to_wide_df(header=WideHeader.FOUR_LEVELS)
-
-
-@pytest.mark.xfail(raises=ValueError, reason="Single-animal labels have no individual yet; the refusal goes with that.")
 def test_single_animal_labels_are_written_with_four_levels_under_their_individual() -> None:
     labels = _labels(_single_animal_columns(), [[1.0, 2.0, 3.0, 4.0]], PARTS[:1], SINGLE_ANIMAL_LEVELS)
 
     wide = labels.to_wide_df(header=WideHeader.FOUR_LEVELS)
 
     assert list(wide.columns.names) == MULTI_ANIMAL_LEVELS
+    assert set(wide.columns.get_level_values("individuals")) == {DEFAULT_INDIVIDUAL}
+    assert wide_df_to_long(wide).descriptor == labels.descriptor
+    pd.testing.assert_frame_equal(wide_df_to_long(wide).to_long_df(), labels.to_long_df())
+
+
+def test_single_animal_labels_written_with_three_levels_read_back_the_same() -> None:
+    labels = _labels(_single_animal_columns(), [[1.0, 2.0, 3.0, 4.0]], PARTS[:1], SINGLE_ANIMAL_LEVELS)
+
+    wide = labels.to_wide_df(header=WideHeader.THREE_LEVELS)
+
+    assert wide_df_to_long(wide).descriptor == labels.descriptor
+    pd.testing.assert_frame_equal(wide_df_to_long(wide).to_long_df(), labels.to_long_df())
 
 
 @pytest.mark.xfail(

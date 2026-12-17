@@ -22,7 +22,7 @@ from dlccore.io.labeled_data import KeypointDataFields, LabeledDataArrays, Label
 from dlccore.io.labeled_data.long.model import LABELED_DATA_LONG_VERSION, LabeledData
 
 TEXT_COLUMNS = ("folder", "dataset", "image", "individual", "bodypart", "scope")
-# What each long-format version holds, multi-animal with likelihood: columns in order, with their dtypes.
+# What each long-format version holds, with likelihood: columns in order, with their dtypes.
 LONG_FORMATS = {
     "0.0": [
         *((column, "category") for column in TEXT_COLUMNS),
@@ -35,22 +35,22 @@ LONG_FORMATS = {
 }
 
 
-def _descriptor(*, multi: bool = False, likelihood: bool = False, unique: bool = False) -> LabeledDataDescriptor:
+def _descriptor(*, likelihood: bool = False, unique: bool = False) -> LabeledDataDescriptor:
     return LabeledDataDescriptor(
         scorer="Sc",
         bodyparts=("nose", "tail"),
-        individuals=("mouse1",) if multi else (),
+        individuals=("mouse1",),
         unique_bodyparts=("led",) if unique else (),
         data_fields=KeypointDataFields.make_2d(with_likelihood=likelihood),
     )
 
 
-def _long(*, multi: bool = False, likelihood: bool = False, unique: bool = False) -> pd.DataFrame:
+def _long(*, likelihood: bool = False, unique: bool = False) -> pd.DataFrame:
     """Two frames by the descriptor's keypoints, frame-major, with text columns categorical as the contract requires."""
 
     rows = []
     for frame_position, image in enumerate(("img0.png", "img1.png")):
-        for keypoint_position, keypoint in enumerate(_descriptor(multi=multi, unique=unique).keypoints()):
+        for keypoint_position, keypoint in enumerate(_descriptor(unique=unique).keypoints()):
             row = {
                 "folder": "labeled-data",
                 "dataset": "s1",
@@ -66,8 +66,6 @@ def _long(*, multi: bool = False, likelihood: bool = False, unique: bool = False
             }
             rows.append(row)
     df = pd.DataFrame(rows).astype({"x": "float32", "y": "float32"})
-    if not multi:
-        df = df.drop(columns="individual")
     if not likelihood:
         df = df.drop(columns="likelihood")
     for column in TEXT_COLUMNS:
@@ -77,22 +75,21 @@ def _long(*, multi: bool = False, likelihood: bool = False, unique: bool = False
     return df
 
 
-def _labels(*, multi: bool = False, likelihood: bool = False, unique: bool = False) -> LabeledData:
+def _labels(*, likelihood: bool = False, unique: bool = False) -> LabeledData:
     return LabeledData.from_long_df(
-        _long(multi=multi, likelihood=likelihood, unique=unique),
-        descriptor=_descriptor(multi=multi, likelihood=likelihood, unique=unique),
+        _long(likelihood=likelihood, unique=unique),
+        descriptor=_descriptor(likelihood=likelihood, unique=unique),
     )
 
 
-@pytest.mark.parametrize("multi", [False, True], ids=["single", "multi"])
 @pytest.mark.parametrize("likelihood", [False, True], ids=["xy", "likelihood"])
-def test_a_table_holding_the_contract_is_wrapped_unchanged(*, multi: bool, likelihood: bool) -> None:
+def test_a_table_holding_the_contract_is_wrapped_unchanged(*, likelihood: bool) -> None:
     # Control for every refusal below.
-    df = _long(multi=multi, likelihood=likelihood)
+    df = _long(likelihood=likelihood)
 
-    labels = LabeledData.from_long_df(df, descriptor=_descriptor(multi=multi, likelihood=likelihood))
+    labels = LabeledData.from_long_df(df, descriptor=_descriptor(likelihood=likelihood))
 
-    assert labels.descriptor == _descriptor(multi=multi, likelihood=likelihood)
+    assert labels.descriptor == _descriptor(likelihood=likelihood)
     pd.testing.assert_frame_equal(labels.to_long_df(), df[labels.to_long_df().columns])
 
 
@@ -254,32 +251,40 @@ def test_a_table_breaking_the_contract_is_refused_with_the_rule(
         ({"unique_bodyparts": ("corner",)}, "Row 2 has bodypart 'led'; keypoint_position 2 is"),
         ({"unique_bodyparts": ()}, re.escape("out of range (0, 2)")),
         ({"data_fields": KeypointDataFields.make_2d(with_likelihood=True)}, "Columns"),
-        ({"individuals": (), "unique_bodyparts": ()}, "Columns"),
+        ({"individuals": ("mouse1", "mouse2")}, re.escape("missing (0, 3)")),
     ],
-    ids=["bodyparts_order", "bodyparts", "individuals", "unique_bodyparts", "no_unique", "data_fields", "single"],
+    ids=[
+        "bodyparts_order",
+        "bodyparts",
+        "individuals",
+        "unique_bodyparts",
+        "no_unique",
+        "data_fields",
+        "another_individual",
+    ],
 )
 def test_a_descriptor_disagreeing_with_the_rows_is_refused(changes: dict[str, object], message: str) -> None:
-    descriptor = replace(_descriptor(multi=True, unique=True), **changes)
+    descriptor = replace(_descriptor(unique=True), **changes)
 
     with pytest.raises(ValueError, match=message):
-        LabeledData.from_long_df(_long(multi=True, unique=True), descriptor=descriptor)
+        LabeledData.from_long_df(_long(unique=True), descriptor=descriptor)
 
 
 def test_a_unique_bodypart_naming_the_individual_scope_is_refused() -> None:
-    df = _long(multi=True, unique=True)
+    df = _long(unique=True)
     df["scope"] = pd.Categorical(["individual"] * len(df))
 
     with pytest.raises(ValueError, match="Row 2 has scope 'individual'; keypoint_position 2 is"):
-        LabeledData.from_long_df(df, descriptor=_descriptor(multi=True, unique=True))
+        LabeledData.from_long_df(df, descriptor=_descriptor(unique=True))
 
 
-@pytest.mark.parametrize(("multi", "unique"), [(False, False), (True, True)], ids=["single", "multi_unique"])
-def test_scope_always_holds_every_scope_as_categories_in_declaration_order(*, multi: bool, unique: bool) -> None:
+@pytest.mark.parametrize("unique", [False, True], ids=["no_unique", "unique"])
+def test_scope_always_holds_every_scope_as_categories_in_declaration_order(*, unique: bool) -> None:
     # A closed vocabulary: tables from any labels concatenate without widening the categories.
-    df = _long(multi=multi, unique=unique)
+    df = _long(unique=unique)
     df["scope"] = df["scope"].cat.set_categories(["unique", "ghost", "individual"])
 
-    long = LabeledData.from_long_df(df, descriptor=_descriptor(multi=multi, unique=unique)).to_long_df()
+    long = LabeledData.from_long_df(df, descriptor=_descriptor(unique=unique)).to_long_df()
 
     assert list(long["scope"].cat.categories) == ["individual", "unique"]
     assert LabeledData.without_frames(_descriptor()).to_long_df()["scope"].cat.categories.tolist() == [
@@ -289,7 +294,7 @@ def test_scope_always_holds_every_scope_as_categories_in_declaration_order(*, mu
 
 
 def test_a_unique_bodypart_has_no_individual() -> None:
-    labels = _labels(multi=True, unique=True)
+    labels = _labels(unique=True)
     long = labels.to_long_df()
 
     assert long.loc[long["bodypart"] == "led", "individual"].isna().all()
@@ -298,19 +303,19 @@ def test_a_unique_bodypart_has_no_individual() -> None:
 
 
 def test_a_missing_individual_is_refused_where_the_descriptor_names_an_animal() -> None:
-    df = _long(multi=True, unique=True)
+    df = _long(unique=True)
     df["individual"] = df["individual"].where(df.index != 0)
 
     with pytest.raises(ValueError, match="Row 0 has individual None; keypoint_position 0 is"):
-        LabeledData.from_long_df(df, descriptor=_descriptor(multi=True, unique=True))
+        LabeledData.from_long_df(df, descriptor=_descriptor(unique=True))
 
 
 def test_a_unique_bodypart_naming_an_individual_is_refused() -> None:
-    df = _long(multi=True, unique=True)
+    df = _long(unique=True)
     df["individual"] = df["individual"].fillna("mouse1")
 
     with pytest.raises(ValueError, match="Row 2 has individual 'mouse1'; keypoint_position 2 is"):
-        LabeledData.from_long_df(df, descriptor=_descriptor(multi=True, unique=True))
+        LabeledData.from_long_df(df, descriptor=_descriptor(unique=True))
 
 
 def _distinct_values(labels: LabeledData) -> LabeledData:
@@ -325,7 +330,7 @@ def _distinct_values(labels: LabeledData) -> LabeledData:
 
 
 def test_selecting_bodyparts_by_scope_splits_the_keypoints_and_keeps_the_frames() -> None:
-    labels = _distinct_values(_labels(multi=True, unique=True, likelihood=True))
+    labels = _distinct_values(_labels(unique=True, likelihood=True))
     arrays = labels.to_arrays()
     n_per_individual = len(labels.descriptor.individuals) * len(labels.descriptor.bodyparts)
 
@@ -339,9 +344,8 @@ def test_selecting_bodyparts_by_scope_splits_the_keypoints_and_keeps_the_frames(
     np.testing.assert_array_equal(unique.to_arrays().likelihood, arrays.likelihood[:, n_per_individual:])
 
 
-@pytest.mark.parametrize("multi", [False, True], ids=["single", "multi"])
-def test_labels_without_unique_bodyparts_are_all_bodyparts_with_individuals(multi: bool) -> None:
-    labels = _labels(multi=multi)
+def test_labels_without_unique_bodyparts_are_all_bodyparts_with_individuals() -> None:
+    labels = _labels()
 
     assert labels.select_bodyparts_with_individuals().descriptor == labels.descriptor
     pd.testing.assert_frame_equal(labels.select_bodyparts_with_individuals().to_long_df(), labels.to_long_df())
@@ -350,14 +354,14 @@ def test_labels_without_unique_bodyparts_are_all_bodyparts_with_individuals(mult
 
 
 def test_labels_of_unique_bodyparts_only_have_no_bodyparts_with_individuals() -> None:
-    labels = _labels(multi=True, unique=True).select_unique_bodyparts()
+    labels = _labels(unique=True).select_unique_bodyparts()
 
     with pytest.raises(ValueError, match=re.escape("no bodyparts per individual, only unique bodyparts ('led',)")):
         labels.select_bodyparts_with_individuals()
 
 
 def test_splitting_labels_without_frames_keeps_the_split_descriptors() -> None:
-    labels = LabeledData.without_frames(_descriptor(multi=True, unique=True))
+    labels = LabeledData.without_frames(_descriptor(unique=True))
 
     assert labels.select_bodyparts_with_individuals().descriptor == replace(labels.descriptor, unique_bodyparts=())
     assert labels.select_unique_bodyparts().descriptor == replace(labels.descriptor, bodyparts=())
@@ -365,7 +369,7 @@ def test_splitting_labels_without_frames_keeps_the_split_descriptors() -> None:
 
 
 def _three_mice() -> LabeledData:
-    descriptor = replace(_descriptor(multi=True, unique=True), individuals=("mouse1", "mouse2", "mouse3"))
+    descriptor = replace(_descriptor(unique=True), individuals=("mouse1", "mouse2", "mouse3"))
     arrays = LabeledDataArrays(
         frames=(FRAME_0, FRAME_1),
         descriptor=descriptor,
@@ -403,7 +407,7 @@ def test_renaming_no_individual_gives_the_same_labels() -> None:
 
 
 def test_renaming_individuals_of_labels_without_frames_renames_the_descriptor() -> None:
-    labels = LabeledData.without_frames(_descriptor(multi=True, unique=True))
+    labels = LabeledData.without_frames(_descriptor(unique=True))
 
     assert labels.rename_individuals({"mouse1": "rat"}).descriptor.individuals == ("rat",)
 
@@ -424,7 +428,7 @@ def test_renaming_individuals_to_names_the_descriptor_refuses_is_refused(mapping
 
 
 def test_grouping_on_identity_columns_keeps_the_unique_bodyparts() -> None:
-    long = _labels(multi=True, unique=True).to_long_df()
+    long = _labels(unique=True).to_long_df()
 
     dropped = long.groupby(["individual", "bodypart"], observed=True).size()
     kept = long.groupby(["individual", "bodypart"], observed=True, dropna=False).size()
@@ -440,9 +444,9 @@ def test_a_table_with_no_rows_is_labels_without_frames() -> None:
     assert labels.to_long_df().empty
 
 
-@pytest.mark.parametrize(("multi", "likelihood"), [(False, False), (True, False), (False, True), (True, True)])
-def test_labels_without_frames_have_the_full_tables_columns_and_no_rows(multi: bool, likelihood: bool) -> None:
-    full = _labels(multi=multi, likelihood=likelihood)
+@pytest.mark.parametrize("likelihood", [False, True], ids=["xy", "likelihood"])
+def test_labels_without_frames_have_the_full_tables_columns_and_no_rows(likelihood: bool) -> None:
+    full = _labels(likelihood=likelihood)
 
     empty = LabeledData.without_frames(full.descriptor)
 
@@ -467,7 +471,7 @@ def test_frames_are_the_frame_paths_in_frame_order() -> None:
 
 
 def test_selecting_frames_keeps_them_in_the_order_given_with_their_values() -> None:
-    labels = _labels(multi=True, likelihood=True)
+    labels = _labels(likelihood=True)
 
     selected = labels.select_frames(positions=[1, 0])
 
@@ -478,7 +482,7 @@ def test_selecting_frames_keeps_them_in_the_order_given_with_their_values() -> N
 
 @pytest.mark.parametrize("likelihood", [False, True], ids=["xy", "likelihood"])
 def test_selecting_no_frame_keeps_the_descriptor(likelihood: bool) -> None:
-    labels = _labels(multi=True, likelihood=likelihood)
+    labels = _labels(likelihood=likelihood)
 
     selected = labels.select_frames(positions=[])
 
@@ -521,12 +525,12 @@ def test_selecting_a_frame_that_is_not_there_or_twice_is_refused(positions: list
 
 
 @pytest.mark.parametrize(
-    ("multi", "unique", "likelihood"),
-    [(False, False, False), (False, False, True), (True, False, False), (True, True, True)],
-    ids=["single", "single_likelihood", "multi", "multi_unique_likelihood"],
+    ("unique", "likelihood"),
+    [(False, False), (False, True), (True, True)],
+    ids=["xy", "likelihood", "unique_likelihood"],
 )
-def test_labels_from_their_arrays_are_the_same_labels(*, multi: bool, unique: bool, likelihood: bool) -> None:
-    labels = _labels(multi=multi, unique=unique, likelihood=likelihood)
+def test_labels_from_their_arrays_are_the_same_labels(*, unique: bool, likelihood: bool) -> None:
+    labels = _labels(unique=unique, likelihood=likelihood)
 
     rebuilt = LabeledData.from_arrays(labels.to_arrays())
 
@@ -535,7 +539,7 @@ def test_labels_from_their_arrays_are_the_same_labels(*, multi: bool, unique: bo
 
 
 def test_arrays_with_no_frames_are_labels_without_frames() -> None:
-    labels = LabeledData.without_frames(_descriptor(multi=True, unique=True, likelihood=True))
+    labels = LabeledData.without_frames(_descriptor(unique=True, likelihood=True))
 
     rebuilt = LabeledData.from_arrays(labels.to_arrays())
 
@@ -596,6 +600,6 @@ def test_arrays_of_a_type_labels_do_not_read_are_refused(dtype: str) -> None:
 
 
 def test_the_long_format_changes_only_with_its_version() -> None:
-    held = _labels(multi=True, likelihood=True).to_long_df()
+    held = _labels(likelihood=True).to_long_df()
 
     assert [(column, str(dtype)) for column, dtype in held.dtypes.items()] == LONG_FORMATS[LABELED_DATA_LONG_VERSION]

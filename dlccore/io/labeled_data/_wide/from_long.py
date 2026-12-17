@@ -97,6 +97,3 @@ def _check_fits(descriptor: LabeledDataDescriptor, header: WideHeader) -> None:
                 f"under the individual {UNIQUE_BODYPARTS_INDIVIDUAL!r}, which needs the individuals level. Write four "
                 "levels."
             )
-    elif not descriptor.individuals:
-        # TODO: Remove once single-animal labels have a default individual.
-        raise ValueError("Cannot write a four-level wide table: the labels have no individuals. Write three levels.")

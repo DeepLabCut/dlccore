@@ -28,6 +28,9 @@ from dlccore.io.labeled_data.model import (
 )
 
 SINGLE_ANIMAL_LEVELS = ("scorer", "bodyparts", "coords")
+# Default value for a single individual, do not treat it as a sentinel.
+# A caller with an individual name from the project config should rename it (``LabeledData.rename_individuals``).
+DEFAULT_INDIVIDUAL = "animal"
 MULTI_ANIMAL_LEVELS = ("scorer", "individuals", "bodyparts", "coords")
 
 _T = TypeVar("_T")
@@ -200,7 +203,8 @@ def descriptor_of(header: LabeledDataHeader) -> LabeledDataDescriptor:
 def identifier_as_text(identifier: KeypointIdentifier) -> KeypointIdentifier:
     """Return ``identifier`` with its names as text, by the rule for frame parts (``frame_part_as_text``).
 
-    A name stored as an integer, e.g. bodypart ``1`` written by a conversion script, becomes ``"1"``.
+    A name stored as an integer, e.g. bodypart ``1`` written by a conversion script, becomes ``"1"``. A three-level
+    header stores no individual, so its keypoints get ``DEFAULT_INDIVIDUAL``.
 
     Raises:
         ValueError: If a name is neither text nor an integer.
@@ -211,7 +215,7 @@ def identifier_as_text(identifier: KeypointIdentifier) -> KeypointIdentifier:
             raise ValueError(f"{identifier} has a name {name!r} that is neither text nor an integer.")
         return converted
 
-    individual = None if identifier.individual is None else text(identifier.individual)
+    individual = DEFAULT_INDIVIDUAL if identifier.individual is None else text(identifier.individual)
     return KeypointIdentifier(text(identifier.scorer), individual, text(identifier.bodypart))
 
 
