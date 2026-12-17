@@ -138,6 +138,12 @@ def test_json_naming_single_as_an_individual_is_refused() -> None:
         ({"scorer": "me", "bodyparts": ("nose",), "unique_bodyparts": ("led",)}, "without individuals"),
         ({"scorer": "me", "bodyparts": ("nose",), "individuals": ("a", "single")}, "cannot name an individual"),
         ({"scorer": "me", "bodyparts": ()}, "both empty"),
+        ({"scorer": "me", "bodyparts": ("nose", "")}, "bodyparts has an empty name at position 1"),
+        ({"scorer": "me", "bodyparts": ("nose",), "individuals": ("",)}, "individuals has an empty name at position 0"),
+        (
+            {"scorer": "me", "bodyparts": ("nose",), "individuals": ("a",), "unique_bodyparts": ("",)},
+            "unique_bodyparts has an empty name at position 0",
+        ),
         ({"scorer": "me", "bodyparts": (), "individuals": ("a",)}, "both empty"),
     ],
     ids=[
@@ -149,6 +155,9 @@ def test_json_naming_single_as_an_individual_is_refused() -> None:
         "unique_without_individuals",
         "single_as_individual",
         "no_keypoints",
+        "empty_bodypart",
+        "empty_individual",
+        "empty_unique_bodypart",
         "individuals_without_keypoints",
     ],
 )

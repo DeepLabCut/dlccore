@@ -54,6 +54,7 @@ def test_the_public_surface_is_pinned() -> None:
         "from_wide_df",
         "descriptor",
         "frames",
+        "rename_individuals",
         "select_bodyparts_with_individuals",
         "select_frames",
         "select_unique_bodyparts",

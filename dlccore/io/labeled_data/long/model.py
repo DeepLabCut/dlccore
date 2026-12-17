@@ -14,7 +14,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Literal
 
@@ -235,6 +235,29 @@ class LabeledData:
         # Unique bodyparts follow every per-individual keypoint in descriptor.keypoints().
         df["keypoint_position"] -= len(self.descriptor.keypoints()) - len(self.descriptor.unique_bodyparts)
         return LabeledData.from_long_df(df, descriptor=replace(self.descriptor, bodyparts=()))
+
+    def rename_individuals(self, mapping: Mapping[str, str]) -> LabeledData:
+        """Provide new names for some individuals; the others are not changed, nor is the order.
+
+        Args:
+            mapping: From a current individual's name to its new name.
+
+        Raises:
+            ValueError: If a name in ``mapping`` is not an individual from the labels, or the descriptor refuses the
+                new names (e.g. two individuals sharing one name,
+                an empty name, or the ``UNIQUE_BODYPARTS_INDIVIDUAL`` sentinel).
+        """
+
+        if unknown := [name for name in mapping if name not in self.descriptor.individuals]:
+            raise ValueError(
+                f"Individuals {unknown} are not in the labels; their individuals are {self.descriptor.individuals}."
+            )
+        descriptor = replace(self.descriptor, individuals=tuple(mapping.get(n, n) for n in self.descriptor.individuals))
+        if not mapping:
+            return LabeledData.from_long_df(self._df, descriptor=descriptor)
+        df = self._df.copy()
+        df["individual"] = df["individual"].cat.rename_categories(dict(mapping))
+        return LabeledData.from_long_df(df, descriptor=descriptor)
 
     def to_arrays(self) -> LabeledDataArrays:
         from dlccore.io.labeled_data.arrays.from_long import long_to_arrays

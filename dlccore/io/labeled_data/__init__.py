@@ -25,7 +25,7 @@
 - ``_wide.row_index``: classifies the row index into frame paths (``LabeledDataRowIndex``).
 
 Outside ``_wide``, labels are described by ``LabeledDataDescriptor``, which keeps unique bodyparts in
-``unique_bodyparts`` and refuses ``"single"`` as an individual.
+``unique_bodyparts`` and refuses ``model.UNIQUE_BODYPARTS_INDIVIDUAL`` as an individual.
 
 Imports no format eagerly.
 """

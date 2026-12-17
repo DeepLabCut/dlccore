@@ -178,9 +178,9 @@ class LabeledDataDescriptor:
         """Refuse a description that no DeepLabCut labels file can hold.
 
         Raises:
-            ValueError: If the scorer is empty, a name repeats within a field, a bodypart is also a unique
+            ValueError: If the scorer or a name is empty, a name repeats within a field, a bodypart is also a unique
                 bodypart, unique bodyparts come without individuals, there are no keypoints, or an individual is
-                named ``"single"``.
+                named ``UNIQUE_BODYPARTS_INDIVIDUAL``.
         """
 
         for name in ("bodyparts", "individuals", "unique_bodyparts"):
@@ -190,6 +190,8 @@ class LabeledDataDescriptor:
             raise ValueError("The scorer is empty; labeled data names who labeled it.")
         for name in ("bodyparts", "individuals", "unique_bodyparts"):
             values: tuple[str, ...] = getattr(self, name)
+            if "" in values:
+                raise ValueError(f"{name} has an empty name at position {values.index('')}.")
             repeated = next((value for value, n in Counter(values).items() if n > 1), None)
             if repeated is not None:
                 raise ValueError(f"{name} lists {repeated!r} {values.count(repeated)} times; each name appears once.")

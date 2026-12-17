@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from dlccore.io.labeled_data import KeypointDataFields, LabeledDataDescriptor
+from dlccore.io.labeled_data import KeypointDataFields, LabeledDataArrays, LabeledDataDescriptor
 from dlccore.io.labeled_data.long.model import LABELED_DATA_LONG_VERSION, LabeledData
 
 TEXT_COLUMNS = ("folder", "dataset", "image", "individual", "bodypart", "scope")
@@ -362,6 +362,65 @@ def test_splitting_labels_without_frames_keeps_the_split_descriptors() -> None:
     assert labels.select_bodyparts_with_individuals().descriptor == replace(labels.descriptor, unique_bodyparts=())
     assert labels.select_unique_bodyparts().descriptor == replace(labels.descriptor, bodyparts=())
     assert labels.select_unique_bodyparts().frames == ()
+
+
+def _three_mice() -> LabeledData:
+    descriptor = replace(_descriptor(multi=True, unique=True), individuals=("mouse1", "mouse2", "mouse3"))
+    arrays = LabeledDataArrays(
+        frames=(FRAME_0, FRAME_1),
+        descriptor=descriptor,
+        xy=np.arange(2 * len(descriptor.keypoints()) * 2, dtype="float32").reshape(2, -1, 2),
+        likelihood=None,
+    )
+    return LabeledData.from_arrays(arrays)
+
+
+def test_renaming_individuals_keeps_the_others_their_order_and_the_values() -> None:
+    labels = _three_mice()
+
+    renamed = labels.rename_individuals({"mouse2": "rat"})
+
+    assert renamed.descriptor == replace(labels.descriptor, individuals=("mouse1", "rat", "mouse3"))
+    np.testing.assert_array_equal(renamed.to_arrays().xy, labels.to_arrays().xy)
+    long = renamed.to_long_df()
+    assert long.loc[long["scope"] == "unique", "individual"].isna().all()
+    assert list(long["individual"].cat.categories) == ["mouse1", "mouse3", "rat"]
+
+
+def test_individuals_can_swap_names() -> None:
+    labels = _three_mice()
+
+    swapped = labels.rename_individuals({"mouse1": "mouse2", "mouse2": "mouse1"})
+
+    assert swapped.descriptor.individuals == ("mouse2", "mouse1", "mouse3")
+    np.testing.assert_array_equal(swapped.to_arrays().xy, labels.to_arrays().xy)
+
+
+def test_renaming_no_individual_gives_the_same_labels() -> None:
+    labels = _three_mice()
+
+    pd.testing.assert_frame_equal(labels.rename_individuals({}).to_long_df(), labels.to_long_df())
+
+
+def test_renaming_individuals_of_labels_without_frames_renames_the_descriptor() -> None:
+    labels = LabeledData.without_frames(_descriptor(multi=True, unique=True))
+
+    assert labels.rename_individuals({"mouse1": "rat"}).descriptor.individuals == ("rat",)
+
+
+@pytest.mark.parametrize(
+    ("mapping", "message"),
+    [
+        ({"mouse9": "rat"}, "Individuals ['mouse9'] are not in the labels"),
+        ({"mouse1": "mouse2"}, "individuals lists 'mouse2' 2 times"),
+        ({"mouse1": ""}, "individuals has an empty name at position 0"),
+        ({"mouse1": "single"}, "'single' cannot name an individual"),
+    ],
+    ids=["unknown", "collision", "empty", "single"],
+)
+def test_renaming_individuals_to_names_the_descriptor_refuses_is_refused(mapping: dict[str, str], message: str) -> None:
+    with pytest.raises(ValueError, match=re.escape(message)):
+        _three_mice().rename_individuals(mapping)
 
 
 def test_grouping_on_identity_columns_keeps_the_unique_bodyparts() -> None:
