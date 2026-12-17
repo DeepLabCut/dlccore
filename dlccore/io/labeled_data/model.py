@@ -253,16 +253,10 @@ class LabeledDataDescriptor:
         )
 
     @property
-    def multi_animal(self) -> bool:
-        """Whether the labels name individuals."""
+    def n_individuals(self) -> int:
+        """Number of individuals in ``individuals``; always one or more."""
 
-        return bool(self.individuals)
-
-    @property
-    def n_individuals(self) -> int | None:
-        """Number of individuals in ``individuals``; ``None`` for single-animal labels, which have no individuals."""
-
-        return len(self.individuals) if self.multi_animal else None
+        return len(self.individuals)
 
     @property
     def n_bodyparts(self) -> int:
@@ -277,8 +271,7 @@ class LabeledDataDescriptor:
     def n_unique_bodyparts(self) -> int:
         """Number of unique bodyparts.
 
-        Multi-animal only, not tied to an individual.
-        0 for single-animal labels.
+        Can be 0, does not depend on individuals.
         """
 
         return len(self.unique_bodyparts)
@@ -286,14 +279,14 @@ class LabeledDataDescriptor:
     def keypoints(self) -> tuple[KeypointName, ...]:
         """Every keypoint, in the canonical order of tables and arrays.
 
-        For multi-animal labels, each individual's bodyparts, then the unique bodyparts.
-        For single-animal labels, the bodyparts directly.
+        Lists:
+        - each individual's bodyparts, in ``individuals`` order;
+        - then the unique bodyparts.
+
         e.g. individuals ``mouse1, mouse2``, bodyparts ``nose, tail``, unique ``led``:
         ``(mouse1, nose), (mouse1, tail), (mouse2, nose), (mouse2, tail), (None, led)``.
         """
 
-        if not self.multi_animal:
-            return tuple(KeypointName(None, bodypart, BodypartScope.INDIVIDUAL) for bodypart in self.bodyparts)
         return (
             *(
                 KeypointName(individual, bodypart, BodypartScope.INDIVIDUAL)

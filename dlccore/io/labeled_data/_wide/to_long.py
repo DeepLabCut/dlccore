@@ -103,10 +103,7 @@ def wide_to_long(
         return block.to_numpy(dtype=dtype).reshape(-1)
 
     long = {name: _expanded([frame[i] for frame in frames], repeat=n_keypoints) for i, name in enumerate(FRAME_COLUMNS)}
-    long |= {
-        name: _expanded(column, tile=n_frames)
-        for name, column in identity_values(keypoints, multi_animal=descriptor.multi_animal).items()
-    }
+    long |= {name: _expanded(column, tile=n_frames) for name, column in identity_values(keypoints).items()}
     long |= {name: values(name) for name in POSITION_COORDS}
     if positions and LIKELIHOOD_COORD in positions[0]:
         long[LIKELIHOOD_COORD] = values(LIKELIHOOD_COORD)

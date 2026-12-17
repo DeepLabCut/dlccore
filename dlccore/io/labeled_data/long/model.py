@@ -37,8 +37,7 @@ if TYPE_CHECKING:
     from dlccore.io.labeled_data.arrays.from_long import LabeledDataArrays
 
 FRAME_COLUMNS = ("folder", "dataset", "image")
-SINGLE_ANIMAL_KEYPOINT_COLUMNS = ("bodypart", "scope")
-MULTI_ANIMAL_KEYPOINT_COLUMNS = ("individual", "bodypart", "scope")
+KEYPOINT_COLUMNS = ("individual", "bodypart", "scope")
 SCOPE_DTYPE = pd.CategoricalDtype([scope.value for scope in BodypartScope])  # Closed vocabulary. Uses pandas for now.
 
 # Positions in this collection, 0..n-1: in ``frames`` and in ``descriptor.keypoints()``.
@@ -108,8 +107,9 @@ class LabeledData:
             descriptor: The labels' identity and data fields.
         """
 
-        identities = MULTI_ANIMAL_KEYPOINT_COLUMNS if descriptor.multi_animal else SINGLE_ANIMAL_KEYPOINT_COLUMNS
-        empty = {name: pd.Categorical([], categories=pd.Index([], dtype=object)) for name in FRAME_COLUMNS + identities}
+        empty = {
+            name: pd.Categorical([], categories=pd.Index([], dtype=object)) for name in FRAME_COLUMNS + KEYPOINT_COLUMNS
+        }
         empty |= {name: pd.Series([], dtype=VALUE_DTYPES[name]) for name in descriptor.data_fields.names}
         empty |= {name: pd.Series([], dtype="int64") for name in ORDER_COLUMNS}
 
@@ -141,7 +141,7 @@ class LabeledData:
             return pd.Categorical(values, categories=categories)
 
         df = {name: text([frame[i] for frame in arrays.frames])[frame_position] for i, name in enumerate(FRAME_COLUMNS)}
-        identities = identity_values(keypoints, multi_animal=arrays.descriptor.multi_animal)
+        identities = identity_values(keypoints)
         df |= {name: text(values)[keypoint_position] for name, values in identities.items()}
         xy_dtypes = {name: value_dtype(name, [arrays.xy.dtype]) for name in POSITION_COORDS}
         df |= {name: arrays.xy[..., i].astype(xy_dtypes[name]).ravel() for i, name in enumerate(POSITION_COORDS)}
@@ -284,7 +284,7 @@ class LabeledData:
 
         The table does not include a scorer; the scorer and the rest of the identity are in ``descriptor``,
         so keep it beside the table if needed.
-        In a multi-animal table, ``individual`` is missing exactly at the unique bodyparts
+        ``individual`` is missing exactly at the unique bodyparts
         (``scope`` ``"unique"``) and missing entries read as ``nan``.
         ``scope`` uses the ``BodypartScope`` categorical enumeration.
 
@@ -295,7 +295,7 @@ class LabeledData:
         return self._df.copy()
 
 
-def identity_values(keypoints: Sequence[KeypointName], *, multi_animal: bool) -> dict[str, list[str | None]]:
+def identity_values(keypoints: Sequence[KeypointName]) -> dict[str, list[str | None]]:
     """The identity columns of ``keypoints``, one value per keypoint: the only place attributes become columns."""
 
     values = {
@@ -303,14 +303,12 @@ def identity_values(keypoints: Sequence[KeypointName], *, multi_animal: bool) ->
         "bodypart": [k.bodypart for k in keypoints],
         "scope": [k.scope.value for k in keypoints],
     }
-    columns = MULTI_ANIMAL_KEYPOINT_COLUMNS if multi_animal else SINGLE_ANIMAL_KEYPOINT_COLUMNS
-    return {name: values[name] for name in columns}
+    return {name: values[name] for name in KEYPOINT_COLUMNS}
 
 
 def _checked(df: pd.DataFrame, descriptor: LabeledDataDescriptor) -> pd.DataFrame:
     keypoints = descriptor.keypoints()
-    keypoint_columns = MULTI_ANIMAL_KEYPOINT_COLUMNS if descriptor.multi_animal else SINGLE_ANIMAL_KEYPOINT_COLUMNS
-    text_columns = FRAME_COLUMNS + keypoint_columns
+    text_columns = FRAME_COLUMNS + KEYPOINT_COLUMNS
     value_columns = descriptor.data_fields.names
     expected = text_columns + value_columns + ORDER_COLUMNS
 
@@ -341,7 +339,7 @@ def _checked(df: pd.DataFrame, descriptor: LabeledDataDescriptor) -> pd.DataFram
         raise ValueError(f"Rows with frame_position {int(value)} disagree on {columns}.")
 
     _check_frames_listed_once(checked)
-    _check_keypoints(checked, keypoints, identity_values(keypoints, multi_animal=descriptor.multi_animal))
+    _check_keypoints(checked, keypoints, identity_values(keypoints))
 
     # One representation per dataset: names keep only the categories in use, in sorted order; scope keeps all.
     for column in text_columns:

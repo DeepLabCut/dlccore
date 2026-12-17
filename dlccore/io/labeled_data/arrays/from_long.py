@@ -37,8 +37,8 @@ class LabeledDataArrays:
         frames: The frames, in frame order.
         descriptor: Scorer, keypoints and data fields. Column ``k`` of each array is ``descriptor.keypoints()[k]``;
             ``descriptor.data_fields`` says whether ``likelihood`` is present.
-        xy: Shape ``(frames, keypoints, 2)``, float32 (``VALUE_DTYPES``); NaN where missing. ``per_individual()`` and
-            ``unique()`` split axis 1 without copying.
+        xy: Shape ``(frames, keypoints, 2)``, float32 (``VALUE_DTYPES``); NaN where missing.
+            ``bodyparts_with_individuals_xy()`` and ``unique_bodyparts_xy()`` split axis 1 without copying.
         likelihood: Shape ``(frames, keypoints)``, float64 (``VALUE_DTYPES``); NaN where missing; ``None`` when the
             labels store none.
     """
@@ -80,19 +80,17 @@ class LabeledDataArrays:
 
         return ~np.isnan(self.xy).any(axis=-1)
 
-    def per_individual(self) -> np.ndarray | None:
+    def bodyparts_with_individuals_xy(self) -> np.ndarray:
         """``xy`` for the bodyparts labeled per individual, shape ``(frames, individuals, bodyparts, 2)``; a view.
 
-        Axis 1 follows ``descriptor.individuals``, axis 2 ``descriptor.bodyparts``. ``None`` for single-animal
-        labels, which have no individuals: their bodyparts are ``xy``. Unique bodyparts are in ``unique()``.
+        Axis 1 follows ``descriptor.individuals``, axis 2 ``descriptor.bodyparts``.
+        Single-animal labels have one individual. Unique bodyparts are in ``unique_bodyparts_xy()``.
         """
 
-        if not self.descriptor.multi_animal:
-            return None
         individuals, bodyparts = len(self.descriptor.individuals), len(self.descriptor.bodyparts)
         return self.xy[:, : individuals * bodyparts].reshape(len(self.frames), individuals, bodyparts, 2)
 
-    def unique(self) -> np.ndarray:
+    def unique_bodyparts_xy(self) -> np.ndarray:
         """``xy`` for the unique bodyparts, shape ``(frames, unique_bodyparts, 2)``; a view.
 
         Axis 1 follows ``descriptor.unique_bodyparts``; empty when there are none.
