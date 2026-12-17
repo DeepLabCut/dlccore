@@ -418,7 +418,7 @@ def test_renaming_individuals_of_labels_without_frames_renames_the_descriptor() 
         ({"mouse9": "rat"}, "Individuals ['mouse9'] are not in the labels"),
         ({"mouse1": "mouse2"}, "individuals lists 'mouse2' 2 times"),
         ({"mouse1": ""}, "individuals has an empty name at position 0"),
-        ({"mouse1": "single"}, "'single' cannot name an individual"),
+        ({"mouse1": "single"}, "'single' is reserved"),
     ],
     ids=["unknown", "collision", "empty", "single"],
 )

@@ -112,7 +112,7 @@ def test_json_naming_single_as_an_individual_is_refused() -> None:
     renamed = payload.replace(b'"mouse2"', b'"single"')
     assert renamed != payload  # control: the payload was altered
 
-    with pytest.raises(ValidationError, match="cannot name an individual"):
+    with pytest.raises(ValidationError, match="is reserved"):
         adapter.validate_json(renamed)
 
 
@@ -131,7 +131,7 @@ def test_json_naming_single_as_an_individual_is_refused() -> None:
             "'nose' is both a bodypart and a unique bodypart",
         ),
         ({"scorer": "me", "bodyparts": ("nose",), "individuals": ()}, "individuals is empty"),
-        ({"scorer": "me", "bodyparts": ("nose",), "individuals": ("a", "single")}, "cannot name an individual"),
+        ({"scorer": "me", "bodyparts": ("nose",), "individuals": ("a", "single")}, "is reserved"),
         (
             {"scorer": "me", "bodyparts": ("nose", ""), "individuals": ("a",)},
             "bodyparts has an empty name at position 1",

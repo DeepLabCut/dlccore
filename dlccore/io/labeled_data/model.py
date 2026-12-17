@@ -213,8 +213,9 @@ class LabeledDataDescriptor:
             )
         if UNIQUE_BODYPARTS_INDIVIDUAL in self.individuals:
             raise ValueError(
-                f"{UNIQUE_BODYPARTS_INDIVIDUAL!r} cannot name an individual; DeepLabCut's wide format uses it for "
-                "unique bodyparts, which are listed in unique_bodyparts."
+                f"{UNIQUE_BODYPARTS_INDIVIDUAL!r} is reserved. "
+                "DeepLabCut's wide format stores unique bodyparts under it. "
+                "Rename the individual and use unique_bodyparts."
             )
 
     @classmethod
