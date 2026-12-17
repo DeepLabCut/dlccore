@@ -28,7 +28,11 @@ from dlccore.io.labeled_data.model import (
 )
 
 SINGLE_ANIMAL_LEVELS = ("scorer", "bodyparts", "coords")
-# Default value for a single individual, do not treat it as a sentinel.
+# Default value for a single-animal project with no defined individual.
+# This is a default value, not a sentinel.
+# Use it only where a three-level header is read.
+# Never compare against it since it is also allowed in multi-animal projects.
+# It does not mean "read from a three-level file" or "single-animal".
 # A caller with an individual name from the project config should rename it (``LabeledData.rename_individuals``).
 DEFAULT_INDIVIDUAL = "animal"
 MULTI_ANIMAL_LEVELS = ("scorer", "individuals", "bodyparts", "coords")
