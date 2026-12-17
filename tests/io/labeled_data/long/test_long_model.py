@@ -19,7 +19,7 @@ import pandas as pd
 import pytest
 
 from dlccore.io.labeled_data import KeypointDataFields, LabeledDataDescriptor
-from dlccore.io.labeled_data.long.model import LABELED_DATA_LONG_VERSION, LabeledData, unique_bodypart_rows
+from dlccore.io.labeled_data.long.model import LABELED_DATA_LONG_VERSION, LabeledData
 
 TEXT_COLUMNS = ("folder", "dataset", "image", "individual", "bodypart", "scope")
 # What each long-format version holds, multi-animal with likelihood: columns in order, with their dtypes.
@@ -313,17 +313,55 @@ def test_a_unique_bodypart_naming_an_individual_is_refused() -> None:
         LabeledData.from_long_df(df, descriptor=_descriptor(multi=True, unique=True))
 
 
-@pytest.mark.parametrize(
-    ("multi", "unique", "expected"),
-    [(False, False, [False, False]), (True, False, [False, False]), (True, True, [False, False, True])],
-    ids=["single", "multi", "multi_unique"],
-)
-def test_unique_bodypart_rows_marks_the_rows_without_an_individual(
-    *, multi: bool, unique: bool, expected: list[bool]
-) -> None:
-    long = _labels(multi=multi, unique=unique).to_long_df()
+def _distinct_values(labels: LabeledData) -> LabeledData:
+    """The labels with a different x, y and likelihood at every frame and keypoint, so a misplaced value shows."""
 
-    assert unique_bodypart_rows(long).tolist() == expected * 2
+    arrays = labels.to_arrays()
+    xy = np.arange(arrays.xy.size, dtype="float32").reshape(arrays.xy.shape)
+    likelihood = arrays.likelihood
+    if likelihood is not None:
+        likelihood = -np.arange(likelihood.size, dtype="float64").reshape(likelihood.shape)
+    return LabeledData.from_arrays(replace(arrays, xy=xy, likelihood=likelihood))
+
+
+def test_selecting_bodyparts_by_scope_splits_the_keypoints_and_keeps_the_frames() -> None:
+    labels = _distinct_values(_labels(multi=True, unique=True, likelihood=True))
+    arrays = labels.to_arrays()
+    n_per_individual = len(labels.descriptor.individuals) * len(labels.descriptor.bodyparts)
+
+    per_individual, unique = labels.select_bodyparts_with_individuals(), labels.select_unique_bodyparts()
+
+    assert per_individual.descriptor == replace(labels.descriptor, unique_bodyparts=())
+    assert unique.descriptor == replace(labels.descriptor, bodyparts=())
+    assert per_individual.frames == unique.frames == labels.frames
+    np.testing.assert_array_equal(per_individual.to_arrays().xy, arrays.xy[:, :n_per_individual])
+    np.testing.assert_array_equal(unique.to_arrays().xy, arrays.xy[:, n_per_individual:])
+    np.testing.assert_array_equal(unique.to_arrays().likelihood, arrays.likelihood[:, n_per_individual:])
+
+
+@pytest.mark.parametrize("multi", [False, True], ids=["single", "multi"])
+def test_labels_without_unique_bodyparts_are_all_bodyparts_with_individuals(multi: bool) -> None:
+    labels = _labels(multi=multi)
+
+    assert labels.select_bodyparts_with_individuals().descriptor == labels.descriptor
+    pd.testing.assert_frame_equal(labels.select_bodyparts_with_individuals().to_long_df(), labels.to_long_df())
+    with pytest.raises(ValueError, match="no unique bodyparts"):
+        labels.select_unique_bodyparts()
+
+
+def test_labels_of_unique_bodyparts_only_have_no_bodyparts_with_individuals() -> None:
+    labels = _labels(multi=True, unique=True).select_unique_bodyparts()
+
+    with pytest.raises(ValueError, match=re.escape("no bodyparts per individual, only unique bodyparts ('led',)")):
+        labels.select_bodyparts_with_individuals()
+
+
+def test_splitting_labels_without_frames_keeps_the_split_descriptors() -> None:
+    labels = LabeledData.without_frames(_descriptor(multi=True, unique=True))
+
+    assert labels.select_bodyparts_with_individuals().descriptor == replace(labels.descriptor, unique_bodyparts=())
+    assert labels.select_unique_bodyparts().descriptor == replace(labels.descriptor, bodyparts=())
+    assert labels.select_unique_bodyparts().frames == ()
 
 
 def test_grouping_on_identity_columns_keeps_the_unique_bodyparts() -> None:
@@ -372,7 +410,7 @@ def test_frames_are_the_frame_paths_in_frame_order() -> None:
 def test_selecting_frames_keeps_them_in_the_order_given_with_their_values() -> None:
     labels = _labels(multi=True, likelihood=True)
 
-    selected = labels.select(frame_positions=[1, 0])
+    selected = labels.select_frames(positions=[1, 0])
 
     assert selected.frames == (FRAME_1, FRAME_0)
     assert selected.descriptor == labels.descriptor
@@ -383,7 +421,7 @@ def test_selecting_frames_keeps_them_in_the_order_given_with_their_values() -> N
 def test_selecting_no_frame_keeps_the_descriptor(likelihood: bool) -> None:
     labels = _labels(multi=True, likelihood=likelihood)
 
-    selected = labels.select(frame_positions=[])
+    selected = labels.select_frames(positions=[])
 
     assert selected.frames == ()
     assert selected.descriptor == labels.descriptor
@@ -420,7 +458,7 @@ def test_frames_are_the_same_only_when_their_parts_are_equal_as_text() -> None:
 )
 def test_selecting_a_frame_that_is_not_there_or_twice_is_refused(positions: list[int], message: str) -> None:
     with pytest.raises(ValueError, match=re.escape(message)):
-        _labels().select(frame_positions=positions)
+        _labels().select_frames(positions=positions)
 
 
 @pytest.mark.parametrize(
@@ -472,7 +510,7 @@ def test_float_arrays_give_each_columns_type_quietly(dtype: str) -> None:
 
 
 def test_selecting_frames_keeps_each_columns_type() -> None:
-    selected = _labels(likelihood=True).select(frame_positions=[0]).to_arrays()
+    selected = _labels(likelihood=True).select_frames(positions=[0]).to_arrays()
 
     assert (selected.xy.dtype, selected.likelihood.dtype) == ("float32", "float64")
 

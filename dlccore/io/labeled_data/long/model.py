@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
@@ -179,19 +179,19 @@ class LabeledData:
         starts = self._df.drop_duplicates("frame_position")
         return tuple(zip(*(starts[name].astype(str) for name in FRAME_COLUMNS), strict=True))
 
-    def select(self, *, frame_positions: Sequence[int]) -> LabeledData:
+    def select_frames(self, *, positions: Sequence[int]) -> LabeledData:
         """Labels for the selected frames in the order requested. The descriptor is unchanged.
 
-        The selected frames are renumbered ``0..n-1`` in that order: ``frame_positions[i]`` here is frame ``i`` there.
+        The selected frames are renumbered ``0..n-1`` in that order: ``positions[i]`` here is frame ``i`` there.
 
         Args:
-            frame_positions: Requested positions in ``frames``, each at most once.
+            positions: Requested positions in ``frames``, each at most once.
 
         Raises:
             ValueError: If a position is out of range or given twice.
         """
 
-        positions = list(frame_positions)
+        positions = list(positions)
         n_frames = self._df["frame_position"].nunique()
         if outside := [p for p in positions if not 0 <= p < n_frames]:
             raise ValueError(f"Frame positions {outside} are out of range; the labels have {n_frames} frames.")
@@ -202,6 +202,39 @@ class LabeledData:
         df = self._df[self._df["frame_position"].isin(positions)].copy()
         df["frame_position"] = df["frame_position"].map(renumbered).astype("int64")
         return LabeledData.from_long_df(df, descriptor=self.descriptor)
+
+    def select_bodyparts_with_individuals(self) -> LabeledData:
+        """Labels for the bodyparts labeled for an individual. No unique bodyparts, frames unchanged.
+
+        The descriptor keeps individuals and bodyparts, with ``unique_bodyparts`` empty.
+
+        Raises:
+            ValueError: If the labels have no bodyparts per individual, only unique bodyparts.
+        """
+
+        if not self.descriptor.bodyparts:
+            raise ValueError(
+                "The labels have no bodyparts per individual, only unique bodyparts "
+                f"{self.descriptor.unique_bodyparts}."
+            )
+        df = self._df[self._df["scope"] == BodypartScope.INDIVIDUAL.value]
+        return LabeledData.from_long_df(df, descriptor=replace(self.descriptor, unique_bodyparts=()))
+
+    def select_unique_bodyparts(self) -> LabeledData:
+        """Labels for the unique bodyparts. No bodyparts labeled per individual, frames unchanged.
+
+        The descriptor keeps individuals and unique bodyparts, with ``bodyparts`` empty.
+
+        Raises:
+            ValueError: If the labels have no unique bodyparts.
+        """
+
+        if not self.descriptor.unique_bodyparts:
+            raise ValueError("The labels have no unique bodyparts.")
+        df = self._df[self._df["scope"] == BodypartScope.UNIQUE.value].copy()
+        # Unique bodyparts follow every per-individual keypoint in descriptor.keypoints().
+        df["keypoint_position"] -= len(self.descriptor.keypoints()) - len(self.descriptor.unique_bodyparts)
+        return LabeledData.from_long_df(df, descriptor=replace(self.descriptor, bodyparts=()))
 
     def to_arrays(self) -> LabeledDataArrays:
         from dlccore.io.labeled_data.arrays.from_long import long_to_arrays
@@ -219,28 +252,14 @@ class LabeledData:
         The table does not include a scorer; the scorer and the rest of the identity are in ``descriptor``,
         so keep it beside the table if needed.
         In a multi-animal table, ``individual`` is missing exactly at the unique bodyparts
-        (``unique_bodypart_rows``) and missing entries read as ``nan``.
+        (``scope`` ``"unique"``) and missing entries read as ``nan``.
         ``scope`` uses the ``BodypartScope`` categorical enumeration.
 
         ``frame_position`` and ``keypoint_position`` are positions in ``frames`` and ``descriptor.keypoints()``, as
-        these labels hold them; operations returning new labels, such as ``select``, renumber them. They are not
+        these labels hold them; operations returning new labels, such as ``select_frames``, renumber them. They are not
         identities: a frame is its ``(folder, dataset, image)``, a keypoint its identity columns.
         """
         return self._df.copy()
-
-
-def identity_columns(df: pd.DataFrame) -> tuple[str, ...]:
-    """The columns naming a keypoint: the only place that branches on single- or multi-animal."""
-
-    return MULTI_ANIMAL_KEYPOINT_COLUMNS if "individual" in df.columns else SINGLE_ANIMAL_KEYPOINT_COLUMNS
-
-
-def unique_bodypart_rows(df: pd.DataFrame) -> pd.Series:
-    """Whether each row holds a unique bodypart: its ``individual`` is missing. All ``False`` for single-animal."""
-
-    if "individual" not in df.columns:
-        return pd.Series(False, index=df.index)
-    return df["individual"].isna()
 
 
 def identity_values(keypoints: Sequence[KeypointName], *, multi_animal: bool) -> dict[str, list[str | None]]:
