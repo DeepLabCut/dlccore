@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     import pandas as pd
 
     from dlccore.io.labeled_data._wide.h5 import H5KeySelection
-    from dlccore.io.labeled_data._wide.header import LabeledDataHeader
+    from dlccore.io.labeled_data._wide.header import LabeledDataHeader, WideHeader
     from dlccore.io.labeled_data._wide.row_index import LabeledDataRowIndex
     from dlccore.io.labeled_data._wide.storage import WideLabeledDataStorage
     from dlccore.io.labeled_data.long.model import LabeledData
@@ -62,6 +62,15 @@ class LabeledDataFile:
             return descriptor_of(self._stored.header)
         except ValueError:
             return None
+
+    @property
+    def wide_header(self) -> WideHeader | None:
+        """The column header the file is stored with; ``None`` when it is unrecognised.
+
+        Pass it as ``header`` to ``write_labeled_data`` to write the file back in the shape it has.
+        """
+
+        return self._stored.header.wide_header
 
     @property
     def frames(self) -> tuple[FramePath, ...] | None:
@@ -118,7 +127,7 @@ class LabeledDataFile:
         """A copy of the table as read.
 
         Raw, never normalised: legacy keys, a flat row index or a header in another order come back as found.
-        For DeepLabCut's current form, use ``labeled_data.to_wide_df()``.
+        For DeepLabCut's current form, use ``labeled_data.to_wide_df(header=...)``.
         """
 
         return self._stored.dataframe.copy()
@@ -152,7 +161,9 @@ def read_labeled_data(path: str | Path) -> LabeledDataFile:
 # Revisit later for files that:
 # - Are rebuilt to be overwritten
 # - On network or synced storage where a stat may not be stable (hashing may be required).
-def write_labeled_data(labels: LabeledData, path: str | Path, *, replaces: FileStat | None) -> FileStat:
+def write_labeled_data(
+    labels: LabeledData, path: str | Path, *, header: WideHeader, replaces: FileStat | None
+) -> FileStat:
     """Write labels in DeepLabCut's current form: ``path`` (``.h5``) and its ``.csv`` twin.
 
     Writes are atomic, and ``path`` is replaced only if it corresponds to the state snapshot described by ``replaces``.
@@ -161,6 +172,8 @@ def write_labeled_data(labels: LabeledData, path: str | Path, *, replaces: FileS
         labels: Data to write.
         path: H5 file to create or replace. Its suffix must equal ``.h5`` ignoring case. The CSV twin is
             written beside it, with suffix ``.CSV`` if ``path``'s suffix is upper case and ``.csv`` otherwise.
+        header: The column header to write, chosen by the caller: ``LabeledDataFile.wide_header`` keeps a file's
+            shape when replacing it. ``THREE_LEVELS`` drops the individual's name.
         replaces: ``LabeledDataFile.stat`` of the file being replaced, or ``None`` to create a new file (must not
             already exist).
 
@@ -169,8 +182,8 @@ def write_labeled_data(labels: LabeledData, path: str | Path, *, replaces: FileS
 
     Raises:
         ValueError: If ``path``'s suffix is not ``.h5`` ignoring case, ``path`` is human labels
-            (``CollectedData_*``) and the labels have a likelihood, a keypoint's individual is named ``""``, or
-            ``path`` holds several keys, which a write of one key would drop.
+            (``CollectedData_*``) and the labels have a likelihood, the labels do not fit ``header`` (see
+            ``LabeledData.to_wide_df``), or ``path`` holds several keys, which a write of one key would drop.
         UnreadableFileError: If ``replaces`` is given and ``path`` cannot be opened as HDF5, so the keys it would
             drop are unknown.
         FileExistsError: If ``replaces`` is ``None`` and ``path`` exists.
@@ -183,4 +196,4 @@ def write_labeled_data(labels: LabeledData, path: str | Path, *, replaces: FileS
 
     from dlccore.io.labeled_data._wide.storage import write_wide_labeled_data
 
-    return write_wide_labeled_data(labels, Path(path), replaces=replaces)
+    return write_wide_labeled_data(labels, Path(path), header=header, replaces=replaces)

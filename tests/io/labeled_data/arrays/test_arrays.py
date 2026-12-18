@@ -140,7 +140,7 @@ def test_unique_bodyparts_keep_their_scope_and_have_no_individual() -> None:
     assert [k.bodypart for k in unique] == list(arrays.descriptor.unique_bodyparts)
     assert all(k.individual is None for k in unique)
     assert {k.individual for k in per_individual} == set(arrays.descriptor.individuals)
-    assert arrays.unique().shape[1] == len(unique) > 0
+    assert arrays.unique_bodyparts_xy().shape[1] == len(unique) > 0
 
 
 def test_selected_frames_keep_the_descriptor() -> None:

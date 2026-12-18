@@ -26,7 +26,7 @@ import pandas as pd
 
 from dlccore.io.errors import FileChangedError
 from dlccore.io.file_stat import FileStat
-from dlccore.io.labeled_data._wide.header import LabeledDataHeader, LabeledDataHeaderShape
+from dlccore.io.labeled_data._wide.header import LabeledDataHeader, LabeledDataHeaderShape, WideHeader
 from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifier
 from dlccore.io.labeled_data._wide.row_index import LabeledDataRowIndex, RowIndexShape, frame_part_as_text
 from dlccore.io.labeled_data._wide.table import LabeledDataRead, classify_labeled_data_read
@@ -146,7 +146,9 @@ def read_wide_labeled_data(path: Path) -> WideLabeledDataStorage:
 WRITER_NAME = "dlccore.io.labeled_data"
 
 
-def write_wide_labeled_data(labels: LabeledData, path: Path, *, replaces: FileStat | None) -> FileStat:
+def write_wide_labeled_data(
+    labels: LabeledData, path: Path, *, header: WideHeader, replaces: FileStat | None
+) -> FileStat:
     """Write labels as an H5 file in DeepLabCut's current wide form, with its CSV twin beside it.
 
     Both files are written to temporary names in the same directory and replaced only once both are complete,
@@ -158,6 +160,7 @@ def write_wide_labeled_data(labels: LabeledData, path: Path, *, replaces: FileSt
         labels: What to write.
         path: The H5 file to create or replace. Its suffix must equal ``.h5`` ignoring case. The CSV twin is
             ``csv_twin(path)``.
+        header: The column header to write.
         replaces: The stat of ``path`` when the caller read it, or ``None`` to create a file that must not exist.
 
     Returns:
@@ -165,8 +168,8 @@ def write_wide_labeled_data(labels: LabeledData, path: Path, *, replaces: FileSt
 
     Raises:
         ValueError: If ``path``'s suffix is not ``.h5`` ignoring case, ``path`` is human labels
-            (``CollectedData_*``) and the labels have a likelihood, a keypoint's individual is named ``""``, or
-            ``path`` holds several keys, which a write of one key would drop.
+            (``CollectedData_*``) and the labels have a likelihood, the labels do not fit ``header``, or ``path``
+            holds several keys, which a write of one key would drop.
         UnreadableFileError: If ``replaces`` is given and ``path`` cannot be opened as HDF5, so the keys it would
             drop are unknown.
         FileExistsError: If ``replaces`` is ``None`` and ``path`` exists.
@@ -177,7 +180,7 @@ def write_wide_labeled_data(labels: LabeledData, path: Path, *, replaces: FileSt
     """
 
     from dlccore.io.labeled_data._checks.file import frames_lost_to_csv, unread_h5_keys
-    from dlccore.io.labeled_data._checks.model import keypoints_with_empty_individual, likelihood_in_human_labels
+    from dlccore.io.labeled_data._checks.model import likelihood_in_human_labels
     from dlccore.io.labeled_data._wide.csv import write_labeled_data_csv
     from dlccore.io.labeled_data._wide.h5 import select_h5_key, write_labeled_data_h5
 
@@ -186,16 +189,11 @@ def write_wide_labeled_data(labels: LabeledData, path: Path, *, replaces: FileSt
     if likelihood_in_human_labels(labels, path):
         # DeepLabCut's training-set creation assumes x and y only (DeepLabCut #3319).
         raise ValueError(f"{path}: human labels never carry a likelihood; drop it first.")
-    if unnamed := keypoints_with_empty_individual(labels):
-        raise ValueError(
-            f"{path}: {unnamed[0]} has an empty individual name; DeepLabCut's header names an individual or has no "
-            "individuals level."
-        )
     # Any change to the keys since the caller's read fails the stat check before the replace.
     if replaces is not None and path.exists() and (dropped := unread_h5_keys(select_h5_key(path))):
         raise ValueError(f"{path}: holds keys {list(dropped)} besides the one read; a write would drop them.")
 
-    df = labels.to_wide_df()
+    df = labels.to_wide_df(header=header)
     temporaries: list[Path] = []
 
     try:

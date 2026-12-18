@@ -48,8 +48,12 @@ def test_every_fixture_round_trips_through_wide(name: str) -> None:
     storage = read_wide_labeled_data(FIXTURES_DIR / name)
     long = wide_to_long(storage.dataframe, storage.header, storage.row_index)
 
-    wide = long_to_wide(long)
+    header = storage.header.wide_header
+    assert header is not None
+
+    wide = long_to_wide(long, header=header)
     pd.testing.assert_frame_equal(wide_df_to_long(wide).to_long_df(), long.to_long_df())
+    assert wide.columns.names == list(storage.dataframe.columns.names)
 
 
 def test_the_wide_table_is_deeplabcuts_current_form() -> None:

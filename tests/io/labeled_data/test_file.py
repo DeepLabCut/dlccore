@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 
 from dlccore.io.errors import UnreadableFileError
-from dlccore.io.labeled_data import LabeledData, LabeledDataFile, read_labeled_data, write_labeled_data
+from dlccore.io.labeled_data import LabeledData, LabeledDataFile, WideHeader, read_labeled_data, write_labeled_data
 from dlccore.io.labeled_data._wide.descriptor import descriptor_of
 from dlccore.io.labeled_data._wide.storage import WideLabeledDataStorage, read_wide_labeled_data
 
@@ -142,7 +142,7 @@ def test_a_path_given_as_text_reads_and_writes_as_a_path(tmp_path: Path) -> None
 
     from_text = read_labeled_data(str(source))
     target = tmp_path / "CollectedData_Sc.h5"
-    write_labeled_data(from_text.labeled_data, str(target), replaces=None)
+    write_labeled_data(from_text.labeled_data, str(target), header=WideHeader.THREE_LEVELS, replaces=None)
 
     assert from_text.path == source
     assert from_text.frames == read_labeled_data(source).frames
@@ -171,7 +171,7 @@ def test_a_legacy_labeled_data_file_is_written_back_in_the_current_deeplabcut_fo
     table = read_labeled_data(FIXTURES_DIR / "single_animal_human_legacy_index.h5").labeled_data
 
     path = tmp_path / "CollectedData_Sc.h5"
-    write_labeled_data(table, path, replaces=None)
+    write_labeled_data(table, path, header=WideHeader.THREE_LEVELS, replaces=None)
 
     with pd.HDFStore(path, mode="r") as store:
         assert list(store.keys()) == ["/df_with_missing"]
@@ -239,7 +239,8 @@ def test_the_raw_table_and_the_written_table_both_give_back_the_read_labels(file
     model = labels.labeled_data.to_long_df()
 
     from_raw = LabeledData.from_wide_df(labels.to_raw_wide_df()).to_long_df()
-    from_written = LabeledData.from_wide_df(labels.labeled_data.to_wide_df()).to_long_df()
+    assert labels.wide_header is not None
+    from_written = LabeledData.from_wide_df(labels.labeled_data.to_wide_df(header=labels.wide_header)).to_long_df()
 
     pd.testing.assert_frame_equal(from_raw, model)
     pd.testing.assert_frame_equal(from_written, model)
@@ -262,6 +263,23 @@ def test_a_file_exposes_its_stored_facts_read_only(filename: str) -> None:
     assert (labels._raw_header, labels._raw_row_index) == (stored.header, stored.row_index)
     with pytest.raises(AttributeError):
         labels._raw_header = stored.header  # type: ignore[misc]
+
+
+@pytest.mark.parametrize(
+    ("filename", "header"),
+    [("single_animal_human.h5", WideHeader.THREE_LEVELS), ("multi_animal_human.h5", WideHeader.FOUR_LEVELS)],
+    ids=["three_levels", "four_levels"],
+)
+def test_a_file_tells_the_header_it_is_stored_with(filename: str, header: WideHeader) -> None:
+    assert read_labeled_data(FIXTURES_DIR / filename).wide_header is header
+
+
+def test_a_file_with_an_unrecognised_header_has_no_wide_header(tmp_path: Path) -> None:
+    columns = pd.MultiIndex.from_tuples([("Sc", "nose", "x")], names=["scorer", "bodypart", "coord"])
+    path = tmp_path / "CollectedData_Sc.h5"
+    pd.DataFrame([[1.0]], columns=columns, index=["labeled-data/s1/img0.png"]).to_hdf(path, key="df_with_missing")
+
+    assert read_labeled_data(path).wide_header is None
 
 
 def test_an_h5_file_has_a_key_selection_and_a_csv_none() -> None:
