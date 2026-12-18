@@ -26,9 +26,9 @@ import pandas as pd
 
 from dlccore.io.errors import FileChangedError
 from dlccore.io.file_stat import FileStat
-from dlccore.io.labeled_data._wide.header import LabeledDataHeader, LabeledDataHeaderShape, WideHeader
+from dlccore.io.labeled_data._wide.header import LabeledDataHeader, WideHeader
 from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifier
-from dlccore.io.labeled_data._wide.row_index import LabeledDataRowIndex, RowIndexShape, frame_part_as_text
+from dlccore.io.labeled_data._wide.row_index import LabeledDataRowIndex, frame_part_as_text
 from dlccore.io.labeled_data._wide.table import LabeledDataRead, classify_labeled_data_read
 from dlccore.io.labeled_data.model import FramePath
 from dlccore.io.stamp import WriterStamp
@@ -72,7 +72,7 @@ class WideLabeledDataStorage:
     def identifiers(self) -> tuple[KeypointIdentifier, ...] | None:
         """The keypoints' identifiers, in order of first appearance; ``None`` when the header is unrecognised."""
 
-        if self.header.shape is LabeledDataHeaderShape.UNRECOGNISED:
+        if self.header.wide_header is None:
             return None
         return tuple(columns.identifier for columns in self.header.keypoints)
 
@@ -83,7 +83,7 @@ class WideLabeledDataStorage:
         Parts become text as ``frame_part_as_text`` gives it; ``row_index`` keeps every part as stored.
         """
 
-        if self.row_index.shape is RowIndexShape.UNRECOGNISED:
+        if self.row_index.shape is None:
             return None
         frames = tuple(tuple(frame_part_as_text(part) for part in frame) for frame in self.row_index.frames)
         if any(part is None for frame in frames for part in frame):
