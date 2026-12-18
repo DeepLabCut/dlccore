@@ -15,12 +15,10 @@ from __future__ import annotations
 
 import pandas as pd
 
-from dlccore.io.labeled_data._wide.header import MULTI_ANIMAL_LEVELS, SINGLE_ANIMAL_LEVELS, WideHeader
+from dlccore.io.labeled_data._wide.header import WideHeader
 from dlccore.io.labeled_data._wide.identifiers import wide_individual
 from dlccore.io.labeled_data.long.model import FRAME_COLUMNS, LabeledData
 from dlccore.io.labeled_data.model import UNIQUE_BODYPARTS_INDIVIDUAL, LabeledDataDescriptor
-
-_LEVEL_NAMES = {WideHeader.THREE_LEVELS: SINGLE_ANIMAL_LEVELS, WideHeader.FOUR_LEVELS: MULTI_ANIMAL_LEVELS}
 
 
 def long_to_wide(labels: LabeledData, *, header: WideHeader) -> pd.DataFrame:
@@ -62,7 +60,7 @@ def long_to_wide(labels: LabeledData, *, header: WideHeader) -> pd.DataFrame:
 
     # The column header is built from the descriptor, not from the rows; labels with no frames
     # are written as a header-only file. Unique bodyparts go back under "single".
-    names = _LEVEL_NAMES[header]
+    names = header.level_names
     per_keypoint = {
         "scorer": [descriptor.scorer] * n_keypoints,
         "individuals": [wide_individual(k) for k in keypoints],

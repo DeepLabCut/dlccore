@@ -195,7 +195,7 @@ def test_a_multi_animal_config_describes_its_individuals_and_unique_bodyparts() 
     reason="ProjectConfig's default individual is 'individual_1'; a three-level header reads as DEFAULT_INDIVIDUAL. "
     "Owed with the config's single default individual.",
 )
-def test_a_single_animal_config_and_its_labels_name_the_same_default_individual() -> None:
+def test_a_single_animal_config_and_labels_share_the_same_default_individual() -> None:
     config = ProjectConfig(scorer="me", multianimalproject=False, bodyparts=["nose", "tail"])
     header = classify_labeled_data_header(
         SINGLE_ANIMAL_LEVELS, [("me", "nose", "x"), ("me", "nose", "y"), ("me", "tail", "x"), ("me", "tail", "y")]

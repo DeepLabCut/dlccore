@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from dlccore.io.labeled_data._wide.header import KeypointColumns, LabeledDataHeader, LabeledDataHeaderShape
+from dlccore.io.labeled_data._wide.header import KeypointColumns, LabeledDataHeader
 from dlccore.io.labeled_data._wide.row_index import (
     LabeledDataRowIndex,
     RowIndexShape,
@@ -35,7 +35,7 @@ _COORDINATES = frozenset({*POSITION_COORDS, LIKELIHOOD_COORD})
 def header_is_unrecognised(header: LabeledDataHeader) -> bool:
     """Return whether the header matches neither DeepLabCut layout (single- or multi-animal)."""
 
-    return header.shape is LabeledDataHeaderShape.UNRECOGNISED
+    return header.shape is None
 
 
 def keypoints_with_unrecognised_coords(header: LabeledDataHeader) -> tuple[KeypointColumns, ...]:

@@ -44,29 +44,30 @@ _T = TypeVar("_T")
 
 
 class WideHeader(str, Enum):
-    """The column header of DeepLabCut's wide table, to be picked by writers.
+    """The column header of DeepLabCut's wide table: picked by writers, recognised by readers.
 
     ``THREE_LEVELS`` is ``(scorer, bodyparts, coords)``: one individual and no unique bodyparts.
     ``FOUR_LEVELS`` is ``(scorer, individuals, bodyparts, coords)``.
     """
 
-    # TODO: Remove once the latest DeepLabCut release reads labels through dlccore; single-animal labels are then
-    # written with four levels.
+    # TODO: Once the latest DeepLabCut release reads labels through dlccore, single-animal labels are written with
+    # four levels and writers refuse THREE_LEVELS. The member stays: readers still recognise three-level files.
     THREE_LEVELS = "three_levels"  # Legacy single-animal format
     FOUR_LEVELS = "four_levels"  # Legacy multi-animal format
 
+    @property
+    def level_names(self) -> tuple[str, ...]:
+        """The header's level names, outermost first."""
 
-class LabeledDataHeaderShape(str, Enum):
-    """Column layouts used by a header, if recognised."""
-
-    SINGLE_ANIMAL = "single_animal"
-    MULTI_ANIMAL = "multi_animal"
-    UNRECOGNISED = "unrecognised"
+        return _LEVEL_NAMES[self]
 
 
-_HEADER_SHAPES: dict[tuple[str | None, ...], LabeledDataHeaderShape] = {
-    SINGLE_ANIMAL_LEVELS: LabeledDataHeaderShape.SINGLE_ANIMAL,
-    MULTI_ANIMAL_LEVELS: LabeledDataHeaderShape.MULTI_ANIMAL,
+_LEVEL_NAMES: dict[WideHeader, tuple[str, ...]] = {
+    WideHeader.THREE_LEVELS: SINGLE_ANIMAL_LEVELS,
+    WideHeader.FOUR_LEVELS: MULTI_ANIMAL_LEVELS,
+}
+_HEADERS_BY_LEVEL_NAMES: dict[tuple[str | None, ...], WideHeader] = {
+    level_names: header for header, level_names in _LEVEL_NAMES.items()
 }
 
 
@@ -92,25 +93,24 @@ class LabeledDataHeader:
 
     Attributes:
         level_names: The header's level names, as stored.
-        shape: The DeepLabCut layout these level names match, or ``UNRECOGNISED``.
-        keypoints: The keypoints, in order of first appearance; empty when ``shape`` is ``UNRECOGNISED``.
-        unrecognised_columns: The raw column tuples, kept only when ``shape`` is ``UNRECOGNISED`` so that nothing is
-            lost.
+        shape: The DeepLabCut header these level names match, or ``None`` if they match none.
+        keypoints: The keypoints, in order of first appearance; empty when ``shape`` is ``None``.
+        unrecognised_columns: The raw column tuples, kept only when ``shape`` is ``None`` so that nothing is lost.
     """
 
     level_names: tuple[str | None, ...]
-    shape: LabeledDataHeaderShape
+    shape: WideHeader | None
     keypoints: tuple[KeypointColumns, ...] = ()
     unrecognised_columns: tuple[tuple[str, ...], ...] = ()
 
 
-HEADER_DEPTHS: tuple[int, ...] = tuple(sorted({len(level_names) for level_names in _HEADER_SHAPES}, reverse=True))
+HEADER_DEPTHS: tuple[int, ...] = tuple(sorted({len(names) for names in _LEVEL_NAMES.values()}, reverse=True))
 
 
-def header_shape(level_names: Iterable[str | None]) -> LabeledDataHeaderShape:
-    """Return the DeepLabCut layout these level names match, or ``UNRECOGNISED``."""
+def header_shape(level_names: Iterable[str | None]) -> WideHeader | None:
+    """Return the DeepLabCut header these level names match, or ``None`` if they match none."""
 
-    return _HEADER_SHAPES.get(tuple(level_names), LabeledDataHeaderShape.UNRECOGNISED)
+    return _HEADERS_BY_LEVEL_NAMES.get(tuple(level_names))
 
 
 def classify_labeled_data_header(
@@ -134,13 +134,13 @@ def classify_labeled_data_header(
     columns = tuple(tuple(column) for column in columns)
     shape = header_shape(level_names)
 
-    if shape is LabeledDataHeaderShape.UNRECOGNISED:
+    if shape is None:
         return LabeledDataHeader(level_names=level_names, shape=shape, unrecognised_columns=columns)
 
     groups: dict[tuple[str, str | None, str], list[tuple[str, int]]] = {}
 
     for position, column in enumerate(columns):
-        if shape is LabeledDataHeaderShape.SINGLE_ANIMAL:
+        if shape is WideHeader.THREE_LEVELS:
             scorer, bodypart, coord = column
             individual = None
         else:
@@ -172,7 +172,7 @@ def descriptor_of(header: LabeledDataHeader) -> LabeledDataDescriptor:
             anything ``LabeledDataDescriptor`` refuses.
     """
 
-    if header.shape is LabeledDataHeaderShape.UNRECOGNISED:
+    if header.shape is None:
         raise ValueError(f"Header levels {header.level_names} are not DeepLabCut's; the labels have no description.")
     if not header.keypoints:
         raise ValueError("The header has no keypoints; the labels have no description.")

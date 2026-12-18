@@ -15,7 +15,7 @@ from dlccore.io.labeled_data import KeypointDataFields, LabeledDataDescriptor
 from dlccore.io.labeled_data._wide.header import (
     DEFAULT_INDIVIDUAL,
     LabeledDataHeader,
-    LabeledDataHeaderShape,
+    WideHeader,
     classify_labeled_data_header,
     descriptor_of,
 )
@@ -33,7 +33,7 @@ def _rebuilt_columns(header: LabeledDataHeader) -> list[tuple[str, ...]]:
         keypoint = placed.identifier
 
         for coord, position in zip(placed.coords, placed.positions, strict=True):
-            if header.shape is LabeledDataHeaderShape.SINGLE_ANIMAL:
+            if header.shape is WideHeader.THREE_LEVELS:
                 columns[position] = (keypoint.scorer, keypoint.bodypart, coord)
             else:
                 columns[position] = (keypoint.scorer, keypoint.individual, keypoint.bodypart, coord)
@@ -93,7 +93,7 @@ def test_unrecognised_level_names_keep_the_columns_and_raise_nothing() -> None:
     header = classify_labeled_data_header(("scorer", "bodyparts", "coords", "extra"), columns)
 
     assert (header.shape, header.keypoints, header.unrecognised_columns) == (
-        LabeledDataHeaderShape.UNRECOGNISED,
+        None,
         (),
         (("Sc", "nose", "x", "extra"),),
     )

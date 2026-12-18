@@ -192,8 +192,11 @@ def test_single_animal_labels_written_with_three_levels_read_back_the_same() -> 
 
 
 @pytest.mark.xfail(
-    raises=AssertionError,
-    reason="THREE_LEVELS stays until the latest DeepLabCut release reads labels through dlccore.",
+    raises=pytest.fail.Exception,
+    reason="Writing THREE_LEVELS stays until the latest DeepLabCut release reads labels through dlccore.",
 )
 def test_four_levels_are_the_only_header_written() -> None:
-    assert set(WideHeader) == {WideHeader.FOUR_LEVELS}
+    labels = _labels(_single_animal_columns(), [[1.0, 2.0, 3.0, 4.0]], PARTS[:1], SINGLE_ANIMAL_LEVELS)
+
+    with pytest.raises(ValueError):
+        long_to_wide(labels, header=WideHeader.THREE_LEVELS)
