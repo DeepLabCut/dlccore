@@ -24,7 +24,7 @@ from pathlib import Path
 import pandas as pd
 
 from dlccore.io.errors import UnreadableFileError
-from dlccore.io.labeled_data._wide.header import HEADER_DEPTHS, LabeledDataHeaderShape, header_shape
+from dlccore.io.labeled_data._wide.header import HEADER_DEPTHS, WideHeader
 from dlccore.io.labeled_data._wide.table import LabeledDataRead
 
 
@@ -39,7 +39,7 @@ def _header_rows_and_index_columns(rows: list[list[str]]) -> tuple[int, int]:
     level_names = [row[0] if row else "" for row in rows]
 
     for depth in HEADER_DEPTHS:
-        if depth <= len(rows) and header_shape(level_names[:depth]) is not LabeledDataHeaderShape.UNRECOGNISED:
+        if depth <= len(rows) and WideHeader.of_level_names(level_names[:depth]) is not None:
             after_name = rows[0][1:]
             empty = next((position for position, cell in enumerate(after_name) if cell), len(after_name))
             return depth, 1 + empty

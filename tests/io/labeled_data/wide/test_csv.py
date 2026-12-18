@@ -18,7 +18,6 @@ import pytest
 from dlccore.io.errors import UnreadableFileError
 from dlccore.io.labeled_data._wide.csv import read_labeled_data_csv
 from dlccore.io.labeled_data._wide.h5 import read_labeled_data_h5
-from dlccore.io.labeled_data._wide.header import LabeledDataHeaderShape
 from dlccore.io.labeled_data._wide.table import classify_labeled_data_read
 
 FIXTURES_DIR = Path(__file__).parents[2] / "fixtures" / "labeled_data"
@@ -106,7 +105,7 @@ def test_an_unrecognised_header_is_read_without_one(tmp_path: Path) -> None:
     header, _row_index = classify_labeled_data_read(read)
 
     assert read.key_selection is None
-    assert header.shape is LabeledDataHeaderShape.UNRECOGNISED
+    assert header.wide_header is None
     assert len(read.dataframe) == 2
 
 

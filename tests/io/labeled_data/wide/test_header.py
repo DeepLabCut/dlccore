@@ -58,7 +58,7 @@ def test_every_fixture_header_is_rebuilt_from_its_keypoints(filename: str) -> No
 
     header, _row_index = classify_labeled_data_read(read_labeled_data_h5(FIXTURES_DIR / filename))
 
-    assert header.shape is not LabeledDataHeaderShape.UNRECOGNISED
+    assert header.wide_header is not None
     assert _rebuilt_columns(header) == list(df.columns)
 
 
@@ -97,7 +97,7 @@ def test_a_name_containing_single_is_an_individual() -> None:
 def test_a_single_animal_header_has_individual_keypoints_without_a_name() -> None:
     header, _row_index = classify_labeled_data_read(read_labeled_data_h5(FIXTURES_DIR / "single_animal_human.h5"))
 
-    assert header.shape is LabeledDataHeaderShape.SINGLE_ANIMAL
+    assert header.wide_header is WideHeader.THREE_LEVELS
     assert {(placed.identifier.individual, placed.identifier.scope) for placed in header.keypoints} == {
         (None, BodypartScope.INDIVIDUAL)
     }
