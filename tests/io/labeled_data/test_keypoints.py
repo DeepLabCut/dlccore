@@ -9,7 +9,7 @@
 # Licensed under GNU Lesser General Public License v3.0
 #
 
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, fields
 
 import pytest
 from pydantic import TypeAdapter, ValidationError
@@ -22,6 +22,10 @@ MULTI = (
     *(KeypointIdentifier("Sc", individual, bodypart) for individual in ("a", "b") for bodypart in ("nose", "tail")),
     KeypointIdentifier("Sc", "single", "corner"),
 )
+
+
+def test_a_keypoint_is_named_by_scorer_individual_and_bodypart_only() -> None:
+    assert [field.name for field in fields(KeypointIdentifier)] == ["scorer", "individual", "bodypart"]
 
 
 def test_keypoints_are_a_sequence_in_array_order() -> None:
@@ -84,7 +88,6 @@ def test_individuals_are_named_on_every_keypoint_or_none() -> None:
 def test_multi_animal_keypoints_name_their_individuals_and_bodyparts() -> None:
     keypoints = KeypointIdentifiers(MULTI)
 
-    assert keypoints.multi_animal
     assert keypoints.individuals == ("a", "b")
     assert keypoints.bodyparts == ("nose", "tail")
     assert keypoints.unique_bodyparts == ("corner",)
@@ -93,7 +96,6 @@ def test_multi_animal_keypoints_name_their_individuals_and_bodyparts() -> None:
 def test_single_animal_keypoints_have_bodyparts_and_no_individuals() -> None:
     keypoints = KeypointIdentifiers(SINGLE)
 
-    assert not keypoints.multi_animal
     assert (keypoints.individuals, keypoints.bodyparts, keypoints.unique_bodyparts) == ((), ("nose", "tail"), ())
 
 

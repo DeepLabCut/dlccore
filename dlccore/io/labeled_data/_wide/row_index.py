@@ -23,13 +23,12 @@ class RowIndexShape(str, Enum):
     """How a row index stores its frame paths.
 
     ``PATH_PARTS``: a MultiIndex, one level per path component. ``FLAT_PATHS``: one path string per row.
-    ``EMPTY``: no rows, whatever the index type. ``UNRECOGNISED``: anything else.
+    ``EMPTY``: no rows, whatever the index type. An index that is none of these has no shape (``None``).
     """
 
     PATH_PARTS = "path_parts"
     FLAT_PATHS = "flat_paths"
     EMPTY = "empty"
-    UNRECOGNISED = "unrecognised"
 
 
 @dataclass(frozen=True)
@@ -37,14 +36,14 @@ class LabeledDataRowIndex:
     """A labeled-data row index, classified.
 
     Attributes:
-        shape: How the frame paths are stored.
+        shape: How the frame paths are stored; ``None`` if in none of the known ways.
         names: The level names as stored; ``None`` for each unnamed level.
         entries: The entries as stored.
         frames: Each entry's path components as stored. Entries of different depths keep their own length.
-            Empty when ``shape`` is ``EMPTY`` or ``UNRECOGNISED``.
+            Empty when ``shape`` is ``EMPTY`` or ``None``.
     """
 
-    shape: RowIndexShape
+    shape: RowIndexShape | None
     names: tuple[object, ...]
     entries: tuple[object, ...]
     frames: tuple[tuple[object, ...], ...] = ()
@@ -118,4 +117,4 @@ def classify_labeled_data_row_index(
             frames=tuple(split_frame_path(entry) for entry in entries),
         )
 
-    return LabeledDataRowIndex(shape=RowIndexShape.UNRECOGNISED, names=names, entries=entries)
+    return LabeledDataRowIndex(shape=None, names=names, entries=entries)

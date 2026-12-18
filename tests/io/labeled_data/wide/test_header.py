@@ -13,8 +13,9 @@ import pytest
 
 from dlccore.io.labeled_data import KeypointDataFields, LabeledDataDescriptor
 from dlccore.io.labeled_data._wide.header import (
+    DEFAULT_INDIVIDUAL,
     LabeledDataHeader,
-    LabeledDataHeaderShape,
+    WideHeader,
     classify_labeled_data_header,
     descriptor_of,
 )
@@ -32,7 +33,7 @@ def _rebuilt_columns(header: LabeledDataHeader) -> list[tuple[str, ...]]:
         keypoint = placed.identifier
 
         for coord, position in zip(placed.coords, placed.positions, strict=True):
-            if header.shape is LabeledDataHeaderShape.SINGLE_ANIMAL:
+            if header.wide_header is WideHeader.THREE_LEVELS:
                 columns[position] = (keypoint.scorer, keypoint.bodypart, coord)
             else:
                 columns[position] = (keypoint.scorer, keypoint.individual, keypoint.bodypart, coord)
@@ -91,8 +92,8 @@ def test_unrecognised_level_names_keep_the_columns_and_raise_nothing() -> None:
 
     header = classify_labeled_data_header(("scorer", "bodyparts", "coords", "extra"), columns)
 
-    assert (header.shape, header.keypoints, header.unrecognised_columns) == (
-        LabeledDataHeaderShape.UNRECOGNISED,
+    assert (header.wide_header, header.keypoints, header.unrecognised_columns) == (
+        None,
         (),
         (("Sc", "nose", "x", "extra"),),
     )
@@ -102,10 +103,12 @@ def _columns(*keypoints: tuple[str, ...], coords: tuple[str, ...] = ("x", "y")) 
     return [(*keypoint, coord) for keypoint in keypoints for coord in coords]
 
 
-def test_a_single_animal_header_describes_its_bodyparts() -> None:
+def test_a_single_animal_header_describes_its_bodyparts_under_the_default_individual() -> None:
     header = classify_labeled_data_header(SINGLE_ANIMAL, _columns(("Sc", "nose"), ("Sc", "tail")))
 
-    assert descriptor_of(header) == LabeledDataDescriptor(scorer="Sc", bodyparts=("nose", "tail"), data_fields=HUMAN)
+    assert descriptor_of(header) == LabeledDataDescriptor(
+        scorer="Sc", bodyparts=("nose", "tail"), individuals=(DEFAULT_INDIVIDUAL,), data_fields=HUMAN
+    )
 
 
 def test_single_becomes_unique_bodyparts_and_no_individual() -> None:
@@ -161,7 +164,7 @@ def test_individuals_are_described_in_first_seen_order() -> None:
         ),
         (_columns(("Sc", "a", "nose"), coords=("x", "y", "z")), "not supported"),
         (_columns(("Sc", "a", "nose"), coords=("x", "x", "y")), "not supported"),
-        (_columns(("Sc", "single", "led")), "without individuals"),
+        (_columns(("Sc", "single", "led")), "individuals is empty"),
         (_columns(("Sc", "a", "nose"), ("Sc", "single", "nose")), "both a bodypart and a unique bodypart"),
         ([], "no keypoints"),
         (_columns(("Sc", "a", 1.5)), "neither text nor an integer"),
