@@ -16,6 +16,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from dlccore.config.project_config import ProjectConfig
 from dlccore.io.labeled_data import BodypartScope, KeypointDataFields, KeypointName, LabeledDataDescriptor
+from dlccore.io.labeled_data._wide.header import SINGLE_ANIMAL_LEVELS, classify_labeled_data_header, descriptor_of
 
 HUMAN = KeypointDataFields.make_2d(with_likelihood=False)
 SINGLE = LabeledDataDescriptor(scorer="me", bodyparts=("nose", "tail"), individuals=("mouse",), data_fields=HUMAN)
@@ -187,6 +188,21 @@ def test_a_multi_animal_config_describes_its_individuals_and_unique_bodyparts() 
     )
 
     assert LabeledDataDescriptor.from_config(config) == MULTI
+
+
+@pytest.mark.xfail(
+    raises=AssertionError,
+    reason="ProjectConfig's default individual is 'individual_1'; a three-level header reads as DEFAULT_INDIVIDUAL. "
+    "Owed with the config's single default individual.",
+)
+def test_a_single_animal_config_and_its_labels_name_the_same_default_individual() -> None:
+    config = ProjectConfig(scorer="me", multianimalproject=False, bodyparts=["nose", "tail"])
+    header = classify_labeled_data_header(
+        SINGLE_ANIMAL_LEVELS, [("me", "nose", "x"), ("me", "nose", "y"), ("me", "tail", "x"), ("me", "tail", "y")]
+    )
+    assert descriptor_of(header).bodyparts == LabeledDataDescriptor.from_config(config).bodyparts  # control
+
+    assert descriptor_of(header) == LabeledDataDescriptor.from_config(config)
 
 
 @pytest.mark.parametrize(

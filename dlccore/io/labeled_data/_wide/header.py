@@ -34,6 +34,9 @@ SINGLE_ANIMAL_LEVELS = ("scorer", "bodyparts", "coords")
 # Never compare against it since it is also allowed in multi-animal projects.
 # It does not mean "read from a three-level file" or "single-animal".
 # A caller with an individual name from the project config should rename it (``LabeledData.rename_individuals``).
+
+# TODO @C-Achard 2026-12-18 It differs from ``ProjectConfig``'s default individual, ``individual_1``:
+# see the strict xfail ``test_a_single_animal_config_and_labels_share_the_same_default_individual``.
 DEFAULT_INDIVIDUAL = "animal"
 MULTI_ANIMAL_LEVELS = ("scorer", "individuals", "bodyparts", "coords")
 
