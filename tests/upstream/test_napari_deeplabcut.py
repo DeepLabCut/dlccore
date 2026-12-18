@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from dlccore.io.labeled_data import LabeledData, read_labeled_data, write_labeled_data
+from dlccore.io.labeled_data import LabeledData, WideHeader, read_labeled_data, write_labeled_data
 from dlccore.project.discovery.position import locate_in_layout
 from dlccore.project.schemas.base.findings import Reach
 
@@ -58,18 +58,19 @@ def _held(points: list[Point]) -> list[Point]:
 def _dlccore_points(path: Path) -> list[Point]:
     """Our labeled points, mapped onto napari's conventions where they deliberately differ.
 
-    Four mappings, each a difference rather than a disagreement: napari writes a missing individual as ``""``,
-    the individual of unique bodyparts as ``"single"``, as DeepLabCut's header stores it, a frame as one
-    ``/``-joined string, and the likelihood of human labels as ``1.0``.
+    Four mappings, each a difference rather than a disagreement: napari reads a three-level file's keypoints under
+    individual ``""`` where dlccore gives its default individual, the individual of unique bodyparts as
+    ``"single"``, as DeepLabCut's header stores it, a frame as one ``/``-joined string, and the likelihood of human
+    labels as ``1.0``. The first is decided by the file's header, never by the default individual's name.
     """
 
-    long = read_labeled_data(path).labeled_data.to_long_df()
+    file = read_labeled_data(path)
+    long = file.labeled_data.to_long_df()
     labeled = long[long[["x", "y"]].notna().all(axis=1)]
-    individuals = (
-        [str(individual) if pd.notna(individual) else "single" for individual in labeled["individual"]]
-        if "individual" in labeled
-        else [""] * len(labeled)
-    )
+    individuals = [
+        "" if file.wide_header is WideHeader.THREE_LEVELS else str(individual) if pd.notna(individual) else "single"
+        for individual in labeled["individual"]
+    ]
     likelihoods = labeled["likelihood"] if "likelihood" in labeled else [1.0] * len(labeled)
 
     return sorted(
@@ -101,13 +102,20 @@ def test_napari_deeplabcut_reads_the_same_labeled_points(filename: str) -> None:
     assert _held(_napari_points(FIXTURES_DIR / filename)) == ours
 
 
-def _rewrite(table: LabeledData, tmp_path: Path) -> Path:
+def _rewrite(table: LabeledData, tmp_path: Path, *, header: WideHeader) -> Path:
     # Human labels never carry a likelihood, so labels that have one are rewritten as machine labels.
     target = tmp_path / (
         "machinelabels-iter0.h5" if table.descriptor.data_fields.has_likelihood else "CollectedData_Sc.h5"
     )
-    write_labeled_data(table, target, replaces=None)
+    write_labeled_data(table, target, header=header, replaces=None)
     return target
+
+
+def _header(filename: str) -> WideHeader:
+    # Rewritten in the shape it was read with.
+    header = read_labeled_data(FIXTURES_DIR / filename).wide_header
+    assert header is not None
+    return header
 
 
 def _table(filename: str) -> LabeledData:
@@ -119,7 +127,7 @@ def test_napari_deeplabcut_reads_a_rewritten_file_as_the_original(tmp_path: Path
     original = _held(_napari_points(FIXTURES_DIR / filename))
 
     assert original, "a fixture without labeled points would make the comparison vacuous"
-    assert _napari_points(_rewrite(_table(filename), tmp_path)) == original
+    assert _napari_points(_rewrite(_table(filename), tmp_path, header=_header(filename))) == original
 
 
 def test_napari_deeplabcut_sees_one_moved_point_in_a_rewritten_file(tmp_path: Path) -> None:
@@ -128,7 +136,11 @@ def test_napari_deeplabcut_sees_one_moved_point_in_a_rewritten_file(tmp_path: Pa
     long = table.to_long_df()
     long.loc[np.flatnonzero(long["x"].notna())[0], "x"] += 1.0
 
-    rewritten = _rewrite(LabeledData.from_long_df(long, descriptor=table.descriptor), tmp_path)
+    rewritten = _rewrite(
+        LabeledData.from_long_df(long, descriptor=table.descriptor),
+        tmp_path,
+        header=_header("single_animal_human.h5"),
+    )
 
     assert _napari_points(rewritten) != _napari_points(FIXTURES_DIR / "single_animal_human.h5")
 
