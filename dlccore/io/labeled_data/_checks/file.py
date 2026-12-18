@@ -130,6 +130,17 @@ def several_scorers(header: LabeledDataHeader) -> tuple[str, ...]:
     return scorers if len(scorers) > 1 else ()
 
 
+def keypoints_with_empty_individual(header: LabeledDataHeader) -> tuple[KeypointIdentifier, ...]:
+    """Return the keypoints a header stores under individual ``""``, in column order.
+
+    Every individual has a name, so such a header has no ``LabeledDataDescriptor``.
+    DeepLabCut never writes this: its header either names the individual or has no individuals level.
+    napari-deeplabcut uses ``""`` for "no individual" in memory.
+    """
+
+    return tuple(columns.identifier for columns in header.keypoints if columns.identifier.individual == "")
+
+
 def missing_keypoints(header: LabeledDataHeader) -> tuple[KeypointIdentifier, ...]:
     """Return the bodyparts an individual has no columns for, despite another individual having them.
 

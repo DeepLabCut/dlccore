@@ -16,6 +16,7 @@ from __future__ import annotations
 from dlccore.io.labeled_data._checks.file import (
     header_is_unrecognised,
     keypoints_missing_likelihood,
+    keypoints_with_empty_individual,
     keypoints_with_unrecognised_coords,
     missing_keypoints,
     several_scorers,
@@ -38,9 +39,9 @@ def descriptor_of(header: LabeledDataHeader) -> LabeledDataDescriptor:
     Names are in first-seen order, as text (``identifier_as_text``).
 
     Raises:
-        ValueError: If the header is unrecognised or empty, names several scorers, mixes or has unsupported data
-            fields, lacks a bodypart for some individual, has a name that is neither text nor an integer, or holds
-            anything ``LabeledDataDescriptor`` refuses.
+        ValueError: If the header is unrecognised or empty, names several scorers or an empty individual, mixes or
+            has unsupported data fields, lacks a bodypart for some individual, has a name that is neither text nor an
+            integer, or holds anything ``LabeledDataDescriptor`` refuses.
             Each reason but an empty header is a check in ``_checks.file``, which validation reports.
     """
 
@@ -50,6 +51,10 @@ def descriptor_of(header: LabeledDataHeader) -> LabeledDataDescriptor:
         raise ValueError("The header has no keypoints; the labels have no description.")
     if scorers := several_scorers(header):
         raise ValueError(f"The header names {len(scorers)} scorers {scorers}; labeled data has one.")
+    if unnamed := keypoints_with_empty_individual(header):
+        raise ValueError(
+            f"{len(unnamed)} keypoints are stored under individual '', e.g. {unnamed[0]}; every individual has a name."
+        )
     if unrecognised := keypoints_with_unrecognised_coords(header):
         columns = unrecognised[0]
         raise ValueError(

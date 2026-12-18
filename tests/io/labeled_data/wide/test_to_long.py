@@ -120,8 +120,12 @@ def test_keypoints_are_in_the_descriptors_order_whatever_the_headers() -> None:
             ],
             "pairs",
         ),
+        (
+            [("Sc", individual, "nose", coord) for individual in ("m1", "") for coord in ("x", "y")],
+            "every individual has a name",
+        ),
     ],
-    ids=["several_scorers", "ragged"],
+    ids=["several_scorers", "ragged", "empty_individual"],
 )
 def test_a_header_with_no_descriptor_has_no_model(columns: list[tuple[str, ...]], message: str) -> None:
     with pytest.raises(ValueError, match=message):

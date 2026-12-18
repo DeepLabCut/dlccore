@@ -16,7 +16,7 @@ from pathlib import Path, PurePath
 import pandas as pd
 import pytest
 
-from dlccore.io.labeled_data import BodypartScope, KeypointName, LabeledData, WideHeader
+from dlccore.io.labeled_data import LabeledData, WideHeader
 from dlccore.io.labeled_data._checks.file import (
     frame_absorbed_into_index_names,
     frames_of_other_depth,
@@ -24,6 +24,7 @@ from dlccore.io.labeled_data._checks.file import (
     has_no_frames,
     header_is_unrecognised,
     keypoints_missing_likelihood,
+    keypoints_with_empty_individual,
     keypoints_with_unrecognised_coords,
     missing_keypoints,
     non_numeric_columns,
@@ -31,7 +32,7 @@ from dlccore.io.labeled_data._checks.file import (
     several_scorers,
     unread_h5_keys,
 )
-from dlccore.io.labeled_data._checks.model import keypoints_with_empty_individual, likelihood_in_human_labels
+from dlccore.io.labeled_data._checks.model import likelihood_in_human_labels
 from dlccore.io.labeled_data._wide.descriptor import descriptor_of
 from dlccore.io.labeled_data._wide.h5 import H5KeySelectionOutcome, select_h5_key
 from dlccore.io.labeled_data._wide.header import LabeledDataHeader, classify_labeled_data_header
@@ -137,8 +138,9 @@ def test_one_scorer_is_not_found(keypoints: list[tuple[str, ...]]) -> None:
         (missing_keypoints, [("Sc", "mouse1", "nose"), ("Sc", "mouse1", "tail"), ("Sc", "mouse2", "nose")], ("x", "y")),
         (keypoints_with_unrecognised_coords, [("Sc", "mouse1", "nose")], ("x", "y", "z")),
         (header_is_unrecognised, [("Sc", "mouse1", "nose", "extra")], ("x", "y")),
+        (keypoints_with_empty_individual, [("Sc", "mouse1", "nose"), ("Sc", "", "nose")], ("x", "y")),
     ],
-    ids=["several_scorers", "ragged", "unrecognised_coords", "unrecognised_header"],
+    ids=["several_scorers", "ragged", "unrecognised_coords", "unrecognised_header", "empty_individual"],
 )
 def test_a_header_a_check_finds_has_no_descriptor(
     check: Callable[[LabeledDataHeader], object], keypoints: list[tuple[str, ...]], coords: tuple[str, ...]
@@ -289,11 +291,11 @@ def test_checks_are_split_into_file_and_model_facts() -> None:
 
 
 def test_a_keypoint_whose_individual_is_named_empty_is_found() -> None:
-    labels = _labels([("Sc", "mouse1", "nose"), ("Sc", "", "nose")])
+    header = _header_of([("Sc", "mouse1", "nose"), ("Sc", "", "nose")])
 
-    assert keypoints_with_empty_individual(labels) == (KeypointName("", "nose", BodypartScope.INDIVIDUAL),)
+    assert keypoints_with_empty_individual(header) == (_individual("Sc", "", "nose"),)
 
 
 @pytest.mark.parametrize("keypoints", [[("Sc", "mouse1", "nose")], [("Sc", "nose")]], ids=["named", "single_animal"])
 def test_named_or_absent_individuals_are_not_found(keypoints: list[tuple[str, ...]]) -> None:
-    assert keypoints_with_empty_individual(_labels(keypoints)) == ()
+    assert keypoints_with_empty_individual(_header_of(keypoints)) == ()
