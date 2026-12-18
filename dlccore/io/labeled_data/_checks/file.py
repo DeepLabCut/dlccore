@@ -35,7 +35,7 @@ _COORDINATES = frozenset({*POSITION_COORDS, LIKELIHOOD_COORD})
 def header_is_unrecognised(header: LabeledDataHeader) -> bool:
     """Return whether the header matches neither DeepLabCut layout (single- or multi-animal)."""
 
-    return header.shape is None
+    return header.wide_header is None
 
 
 def keypoints_with_unrecognised_coords(header: LabeledDataHeader) -> tuple[KeypointColumns, ...]:
@@ -88,7 +88,7 @@ def has_no_frames(row_index: LabeledDataRowIndex) -> bool:
 def row_index_is_unrecognised(row_index: LabeledDataRowIndex) -> bool:
     """Return whether the row index is neither a MultiIndex of path parts nor flat path strings."""
 
-    return row_index.shape is RowIndexShape.UNRECOGNISED
+    return row_index.shape is None
 
 
 def frames_of_other_depth(row_index: LabeledDataRowIndex) -> tuple[int, ...]:

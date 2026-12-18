@@ -15,8 +15,14 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from dlccore.config.project_config import ProjectConfig
-from dlccore.io.labeled_data import BodypartScope, KeypointDataFields, KeypointName, LabeledDataDescriptor
-from dlccore.io.labeled_data._wide.header import SINGLE_ANIMAL_LEVELS, classify_labeled_data_header, descriptor_of
+from dlccore.io.labeled_data import (
+    BodypartScope,
+    KeypointDataFields,
+    KeypointName,
+    LabeledDataDescriptor,
+    WideHeader,
+)
+from dlccore.io.labeled_data._wide.header import classify_labeled_data_header, descriptor_of
 
 HUMAN = KeypointDataFields.make_2d(with_likelihood=False)
 SINGLE = LabeledDataDescriptor(scorer="me", bodyparts=("nose", "tail"), individuals=("mouse",), data_fields=HUMAN)
@@ -198,7 +204,8 @@ def test_a_multi_animal_config_describes_its_individuals_and_unique_bodyparts() 
 def test_a_single_animal_config_and_labels_share_the_same_default_individual() -> None:
     config = ProjectConfig(scorer="me", multianimalproject=False, bodyparts=["nose", "tail"])
     header = classify_labeled_data_header(
-        SINGLE_ANIMAL_LEVELS, [("me", "nose", "x"), ("me", "nose", "y"), ("me", "tail", "x"), ("me", "tail", "y")]
+        WideHeader.THREE_LEVELS.level_names,
+        [("me", "nose", "x"), ("me", "nose", "y"), ("me", "tail", "x"), ("me", "tail", "y")],
     )
     assert descriptor_of(header).bodyparts == LabeledDataDescriptor.from_config(config).bodyparts  # control
 

@@ -20,8 +20,8 @@ from dlccore.io.labeled_data import KeypointDataFields, LabeledDataDescriptor, W
 from dlccore.io.labeled_data._wide.to_long import wide_df_to_long
 from dlccore.io.labeled_data.long.model import LabeledData
 
-SINGLE_ANIMAL_LEVELS = ["scorer", "bodyparts", "coords"]
-MULTI_ANIMAL_LEVELS = ["scorer", "individuals", "bodyparts", "coords"]
+THREE_LEVEL_NAMES = WideHeader.THREE_LEVELS.level_names
+FOUR_LEVEL_NAMES = WideHeader.FOUR_LEVELS.level_names
 
 
 def _long(columns: list[tuple[str, ...]], rows: list[list[object]], index: object, names: list[str]) -> LabeledData:
@@ -32,7 +32,7 @@ def _long(columns: list[tuple[str, ...]], rows: list[list[object]], index: objec
 
 def _single_animal(rows: list[list[object]], index: object, coords: tuple[str, ...] = ("x", "y")) -> LabeledData:
     columns = [("Sc", bodypart, coord) for bodypart in ("nose", "tail") for coord in coords]
-    return _long(columns, rows, index, SINGLE_ANIMAL_LEVELS)
+    return _long(columns, rows, index, THREE_LEVEL_NAMES)
 
 
 FLAT = ["labeled-data/s1/img0.png", "labeled-data/s1/img1.png"]
@@ -55,7 +55,7 @@ def test_a_reordered_header_gives_the_same_model() -> None:
     ordered = _single_animal([[1.0, 2.0, 3.0, 4.0]], FLAT[:1]).to_long_df()
     columns = [("Sc", "nose", "x"), ("Sc", "tail", "y"), ("Sc", "nose", "y"), ("Sc", "tail", "x")]
 
-    reordered = _long(columns, [[1.0, 4.0, 2.0, 3.0]], FLAT[:1], SINGLE_ANIMAL_LEVELS).to_long_df()
+    reordered = _long(columns, [[1.0, 4.0, 2.0, 3.0]], FLAT[:1], THREE_LEVEL_NAMES).to_long_df()
 
     pd.testing.assert_frame_equal(reordered, ordered)
 
@@ -64,7 +64,7 @@ def test_bodyparts_under_single_become_unique_bodyparts_with_no_individual() -> 
     columns = [("Sc", "mouse1", "nose", "x"), ("Sc", "mouse1", "nose", "y"), ("Sc", "single", "box", "x")]
     columns.append(("Sc", "single", "box", "y"))
 
-    labels = _long(columns, [[1.0, 2.0, 3.0, 4.0]], FLAT[:1], MULTI_ANIMAL_LEVELS)
+    labels = _long(columns, [[1.0, 2.0, 3.0, 4.0]], FLAT[:1], FOUR_LEVEL_NAMES)
 
     assert labels.descriptor == LabeledDataDescriptor(
         scorer="Sc",
@@ -87,7 +87,7 @@ def test_keypoints_are_in_the_descriptors_order_whatever_the_headers() -> None:
     ]
     rows = [[float(value) for value in range(10)]]
 
-    long = _long(columns, rows, FLAT[:1], MULTI_ANIMAL_LEVELS).to_long_df()
+    long = _long(columns, rows, FLAT[:1], FOUR_LEVEL_NAMES).to_long_df()
 
     individuals = [None if pd.isna(i) else i for i in long["individual"]]
     assert list(zip(individuals, long["bodypart"], strict=True)) == [
@@ -125,7 +125,7 @@ def test_keypoints_are_in_the_descriptors_order_whatever_the_headers() -> None:
 )
 def test_a_header_with_no_descriptor_has_no_model(columns: list[tuple[str, ...]], message: str) -> None:
     with pytest.raises(ValueError, match=message):
-        _long(columns, [[1.0] * len(columns)], FLAT[:1], MULTI_ANIMAL_LEVELS)
+        _long(columns, [[1.0] * len(columns)], FLAT[:1], FOUR_LEVEL_NAMES)
 
 
 def test_a_likelihood_is_kept_when_every_keypoint_stores_one() -> None:
@@ -156,7 +156,7 @@ def test_names_stored_as_integers_become_text_and_keep_their_values() -> None:
         (123, individual, bodypart, coord) for individual, bodypart in ((1, 10), (2, 10)) for coord in ("x", "y")
     ]
 
-    labels = _long(columns, [[1.0, 2.0, 3.0, 4.0]], FLAT[:1], MULTI_ANIMAL_LEVELS)  # type: ignore[arg-type]
+    labels = _long(columns, [[1.0, 2.0, 3.0, 4.0]], FLAT[:1], FOUR_LEVEL_NAMES)  # type: ignore[arg-type]
 
     long = labels.to_long_df()
     assert (labels.descriptor.scorer, labels.descriptor.individuals) == ("123", ("1", "2"))
@@ -224,7 +224,7 @@ def test_a_likelihood_on_some_keypoints_only_has_no_model() -> None:
     columns.append(("Sc", "tail", "y"))
 
     with pytest.raises(ValueError, match="likelihood") as raised:
-        _long(columns, [[1.0, 2.0, 0.5, 3.0, 4.0]], FLAT[:1], SINGLE_ANIMAL_LEVELS)
+        _long(columns, [[1.0, 2.0, 0.5, 3.0, 4.0]], FLAT[:1], THREE_LEVEL_NAMES)
 
     assert "'nose'" in str(raised.value)
     assert "'tail'" in str(raised.value)
@@ -244,7 +244,7 @@ def _stored_as(
     """
     columns = [("Sc", bodypart, coord) for bodypart in ("nose", "tail") for coord in coords]
     rows = [[1.0 + i for i in range(len(columns))], [np.nan if missing else 0.0] * len(columns)]
-    df = pd.DataFrame(rows, columns=pd.MultiIndex.from_tuples(columns, names=SINGLE_ANIMAL_LEVELS), index=FLAT)
+    df = pd.DataFrame(rows, columns=pd.MultiIndex.from_tuples(columns, names=THREE_LEVEL_NAMES), index=FLAT)
     if "likelihood" in coords:
         df.iloc[0, 2::3] = 0.5
     return df.astype({("Sc", *key): dtype for key, dtype in dtypes.items()})

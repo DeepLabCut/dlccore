@@ -41,7 +41,7 @@ def test_a_ragged_index_stays_ragged() -> None:
 def test_a_numeric_index_is_unrecognised_and_kept() -> None:
     row_index = classify_labeled_data_row_index([None], [0, 1], is_multi_index=False)
 
-    assert (row_index.shape, row_index.entries, row_index.frames) == (RowIndexShape.UNRECOGNISED, (0, 1), ())
+    assert (row_index.shape, row_index.entries, row_index.frames) == (None, (0, 1), ())
 
 
 @pytest.mark.parametrize(

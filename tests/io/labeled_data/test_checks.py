@@ -13,7 +13,7 @@
 import pandas as pd
 import pytest
 
-from dlccore.io.labeled_data import LabeledData
+from dlccore.io.labeled_data import LabeledData, WideHeader
 from dlccore.io.labeled_data._checks.file import (
     frames_of_other_depth,
     frames_with_unnamed_parts,
@@ -28,12 +28,12 @@ from dlccore.io.labeled_data._wide.header import LabeledDataHeader, classify_lab
 from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifier
 from dlccore.io.labeled_data._wide.row_index import LabeledDataRowIndex, classify_labeled_data_row_index
 
-SINGLE_ANIMAL_LEVELS = ["scorer", "bodyparts", "coords"]
-MULTI_ANIMAL_LEVELS = ["scorer", "individuals", "bodyparts", "coords"]
+THREE_LEVEL_NAMES = WideHeader.THREE_LEVELS.level_names
+FOUR_LEVEL_NAMES = WideHeader.FOUR_LEVELS.level_names
 
 
 def _labels(keypoints: list[tuple[str, ...]], coords: tuple[str, ...] = ("x", "y")) -> LabeledData:
-    names = MULTI_ANIMAL_LEVELS if len(keypoints[0]) == 3 else SINGLE_ANIMAL_LEVELS
+    names = FOUR_LEVEL_NAMES if len(keypoints[0]) == 3 else THREE_LEVEL_NAMES
     columns = pd.MultiIndex.from_tuples([(*k, c) for k in keypoints for c in coords], names=names)
     return LabeledData.from_wide_df(
         pd.DataFrame([[1.0] * len(columns)], columns=columns, index=["labeled-data/s1/img0.png"])
@@ -87,7 +87,7 @@ def test_a_row_index_of_numbers_is_unrecognised_and_one_of_paths_is_not() -> Non
 
 def _header(coords_by_bodypart: dict[str, tuple[str, ...]], levels: tuple[str, ...] = ()) -> LabeledDataHeader:
     columns = [("Sc", bodypart, coord) for bodypart, coords in coords_by_bodypart.items() for coord in coords]
-    return classify_labeled_data_header(levels or SINGLE_ANIMAL_LEVELS, columns)
+    return classify_labeled_data_header(levels or THREE_LEVEL_NAMES, columns)
 
 
 def test_a_header_with_other_level_names_is_unrecognised_and_deeplabcuts_is_not() -> None:
