@@ -23,6 +23,7 @@ from dlccore.io.labeled_data._checks.file import (
     has_no_frames,
     header_is_unrecognised,
     keypoints_missing_likelihood,
+    keypoints_with_empty_individual,
     keypoints_with_unrecognised_coords,
     legacy_h5_key,
     missing_keypoints,
@@ -73,6 +74,11 @@ def _header(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
 def _several_scorers(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
     scorers: list[JsonValue] = list(several_scorers(data._raw_header))
     return finding(Code.LABELED_DATA_SEVERAL_SCORERS, data, at, scorers=scorers) if scorers else ()
+
+
+def _empty_individual(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
+    keypoints: list[JsonValue] = [keypoint_evidence(k) for k in keypoints_with_empty_individual(data._raw_header)]
+    return finding(Code.LABELED_DATA_INDIVIDUAL_EMPTY, data, at, keypoints=keypoints) if keypoints else ()
 
 
 def _missing(data: LabeledDataFile, at: Location) -> tuple[Finding, ...]:
@@ -144,6 +150,7 @@ REPORTS: tuple[Report, ...] = (
     Report(unknown_h5_key, Code.LABELED_DATA_H5_UNKNOWN_KEY, _unknown_key),
     Report(header_is_unrecognised, Code.LABELED_DATA_HEADER_UNRECOGNISED, _header),
     Report(several_scorers, Code.LABELED_DATA_SEVERAL_SCORERS, _several_scorers),
+    Report(keypoints_with_empty_individual, Code.LABELED_DATA_INDIVIDUAL_EMPTY, _empty_individual),
     Report(missing_keypoints, Code.LABELED_DATA_KEYPOINT_MISSING, _missing),
     Report(keypoints_with_unrecognised_coords, Code.LABELED_DATA_COORDS_UNRECOGNISED, _coords),
     Report(keypoints_missing_likelihood, Code.LABELED_DATA_LIKELIHOOD_PARTIAL, _partial_likelihood),

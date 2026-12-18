@@ -18,7 +18,7 @@ import pandas as pd
 import pytest
 import tables
 
-from dlccore.io.labeled_data import LabeledData, read_labeled_data, write_labeled_data
+from dlccore.io.labeled_data import LabeledData, LabeledDataFile, WideHeader, read_labeled_data, write_labeled_data
 from dlccore.io.stamp import WRITER_VERSION_KEY
 from dlccore.project.api import findings_in_scope, inspect_project
 from dlccore.project.content import ProjectLabeledData, read_project_labeled_data
@@ -221,11 +221,18 @@ def test_a_labels_file_without_frames_read_through_octopus_is_reported(valid_pro
     assert [code for code in codes if code is not UNREADABLE]
 
 
+def _shape(file: LabeledDataFile) -> WideHeader:
+    # A file is rewritten in the shape it was read with.
+    assert file.wide_header is not None
+    return file.wide_header
+
+
 def test_a_labels_file_with_a_malformed_writer_stamp_read_through_octopus_is_reported(valid_project: Path) -> None:
     path = _session(valid_project) / HUMAN_H5
-    table = read_labeled_data(path).labeled_data
+    read = read_labeled_data(path)
+    table = read.labeled_data
     path.unlink()
-    write_labeled_data(table, path, replaces=None)
+    write_labeled_data(table, path, header=_shape(read), replaces=None)
     with tables.open_file(str(path), mode="a") as h5:
         h5.get_node("/df_with_missing")._v_attrs[WRITER_VERSION_KEY] = 1
 
@@ -272,8 +279,9 @@ def test_a_csv_twin_missing_a_frame_of_its_h5_read_through_octopus_is_reported(v
     long = table.to_long_df()
     long.loc[long["frame_position"] == 0, ["x", "y"]] = np.nan
     with pytest.warns(UserWarning, match="reads back without it"):
+        read = read_labeled_data(path)
         write_labeled_data(
-            LabeledData.from_long_df(long, descriptor=table.descriptor), path, replaces=read_labeled_data(path).stat
+            LabeledData.from_long_df(long, descriptor=table.descriptor), path, header=_shape(read), replaces=read.stat
         )
     assert len(read_labeled_data(path.with_name(HUMAN_CSV)).frames) == long["frame_position"].nunique() - 1
 
@@ -310,7 +318,8 @@ def test_a_normalisation_on_read_through_octopus_is_reported(
     legacy(found)
     current = _session(valid_project, "session-02") / HUMAN_H5
     current.unlink()
-    write_labeled_data(read_labeled_data(found).labeled_data, current, replaces=None)
+    read = read_labeled_data(found)
+    write_labeled_data(read.labeled_data, current, header=_shape(read), replaces=None)
 
     result = read_project_labeled_data(inspect_project(valid_project), Scope(LABELED_DATASET))
 
