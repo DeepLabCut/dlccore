@@ -16,16 +16,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum
-from typing import TypeVar
 
-from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifier, KeypointIdentifiers
-from dlccore.io.labeled_data._wide.row_index import frame_part_as_text
-from dlccore.io.labeled_data.model import (
-    LIKELIHOOD_COORD,
-    POSITION_COORDS,
-    KeypointDataFields,
-    LabeledDataDescriptor,
-)
+from dlccore.io.labeled_data._wide.identifiers import KeypointIdentifier
 
 # Default value for a single-animal project with no defined individual.
 # This is a default value, not a sentinel.
@@ -35,10 +27,8 @@ from dlccore.io.labeled_data.model import (
 # A caller with an individual name from the project config should rename it (``LabeledData.rename_individuals``).
 
 # TODO @C-Achard 2026-12-18 It differs from ``ProjectConfig``'s default individual, ``individual_1``:
-# see the strict xfail ``test_a_single_animal_config_and_labels_share_the_same_default_individual``.
+# see the strict xfail ``test_a_single_animal_config_and_its_labels_name_the_same_default_individual``.
 DEFAULT_INDIVIDUAL = "animal"
-
-_T = TypeVar("_T")
 
 
 class WideHeader(str, Enum):
@@ -156,80 +146,3 @@ def classify_labeled_data_header(
     )
 
     return LabeledDataHeader(level_names=level_names, wide_header=wide_header, keypoints=keypoints)
-
-
-def descriptor_of(header: LabeledDataHeader) -> LabeledDataDescriptor:
-    """Build the header's ``LabeledDataDescriptor``.
-
-    Bodyparts stored with individual ``"single"`` are ``unique_bodyparts``.
-    Names are in first-seen order, as text (``identifier_as_text``).
-
-    Raises:
-        ValueError: If the header is unrecognised or empty, has a name that is neither text nor an integer, names
-            several scorers, mixes or has unsupported data fields, lacks a bodypart for some individual, or holds
-            anything ``LabeledDataDescriptor`` refuses.
-    """
-
-    if header.wide_header is None:
-        raise ValueError(f"Header levels {header.level_names} are not DeepLabCut's; the labels have no description.")
-    if not header.keypoints:
-        raise ValueError("The header has no keypoints; the labels have no description.")
-
-    identifiers = KeypointIdentifiers(tuple(identifier_as_text(k.identifier) for k in header.keypoints))
-    scorers = _unique_in_order(k.scorer for k in identifiers)
-    if len(scorers) > 1:
-        raise ValueError(f"The header names {len(scorers)} scorers {scorers}; labeled data has one.")
-    stored = _unique_in_order(_canonical_coords(k.coords) for k in header.keypoints)
-    if len(stored) > 1:
-        raise ValueError(f"Keypoints store different data fields {stored}; every keypoint stores the same.")
-
-    labeled = {(k.individual, k.bodypart) for k in identifiers if k.individual in identifiers.individuals}
-    missing = [
-        (individual, bodypart)
-        for individual in identifiers.individuals
-        for bodypart in identifiers.bodyparts
-        if (individual, bodypart) not in labeled
-    ]
-    if missing:
-        raise ValueError(
-            f"The header has no columns for {len(missing)} (individual, bodypart) pairs, e.g. {missing[0]}; "
-            "every individual has every bodypart."
-        )
-
-    return LabeledDataDescriptor(
-        scorer=scorers[0],
-        bodyparts=identifiers.bodyparts,
-        individuals=identifiers.individuals,
-        unique_bodyparts=identifiers.unique_bodyparts,
-        data_fields=KeypointDataFields(stored[0]),
-    )
-
-
-def identifier_as_text(identifier: KeypointIdentifier) -> KeypointIdentifier:
-    """Return ``identifier`` with its names as text, by the rule for frame parts (``frame_part_as_text``).
-
-    A name stored as an integer, e.g. bodypart ``1`` written by a conversion script, becomes ``"1"``. A three-level
-    header stores no individual, so its keypoints get ``DEFAULT_INDIVIDUAL``.
-
-    Raises:
-        ValueError: If a name is neither text nor an integer.
-    """
-
-    def text(name: object) -> str:
-        if (converted := frame_part_as_text(name)) is None:
-            raise ValueError(f"{identifier} has a name {name!r} that is neither text nor an integer.")
-        return converted
-
-    individual = DEFAULT_INDIVIDUAL if identifier.individual is None else text(identifier.individual)
-    return KeypointIdentifier(text(identifier.scorer), individual, text(identifier.bodypart))
-
-
-def _canonical_coords(coords: tuple[str, ...]) -> tuple[str, ...]:
-    """``coords`` in DeepLabCut's order (``x``, ``y``, ``likelihood``) if they are those, each once; else as stored."""
-
-    ordered = tuple(coord for coord in (*POSITION_COORDS, LIKELIHOOD_COORD) if coord in coords)
-    return ordered if sorted(ordered) == sorted(coords) else coords
-
-
-def _unique_in_order(values: Iterable[_T]) -> tuple[_T, ...]:
-    return tuple(dict.fromkeys(values))
