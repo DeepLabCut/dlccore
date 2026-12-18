@@ -194,16 +194,14 @@ def test_a_directory_the_config_does_not_name_is_not_merged(valid_project: Path)
     assert merged_folders == {"session-01"}
 
 
-@pytest.mark.xfail(
-    reason="read_config writes project_path as the config path's parent as given, so 'config.yaml' writes '.'",
-    strict=True,
-    raises=AssertionError,
-)
 def test_reading_a_moved_project_by_a_relative_path_writes_an_absolute_project_path(
     valid_project: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Public calls such as ``check_labels("config.yaml")`` from inside a moved project write ``project_path: .``."""
+    """Public calls such as ``check_labels("config.yaml")`` from inside a moved project write an absolute path.
+
+    Before DeepLabCut 3.0.4, ``read_config`` wrote the config path's parent as given, so ``"config.yaml"`` wrote ``.``.
+    """
 
     utils = pytest.importorskip("deeplabcut.core.config.utils")
 
@@ -330,7 +328,9 @@ def _rewrite(source: Path, tmp_path: Path, *, move_one_point: bool = False) -> P
 
     from dlccore.io.labeled_data import LabeledData, read_labeled_data, write_labeled_data
 
-    table = read_labeled_data(source).labeled_data
+    file = read_labeled_data(source)
+    assert file.wide_header is not None
+    table = file.labeled_data
     if move_one_point:
         long = table.to_long_df()
         long.loc[np.flatnonzero(long["x"].notna())[0], "x"] += 1.0
@@ -339,8 +339,18 @@ def _rewrite(source: Path, tmp_path: Path, *, move_one_point: bool = False) -> P
     # Human labels never carry a likelihood, so labels that have one are rewritten as machine labels.
     human = f"CollectedData_{_FIXTURE_SCORER}.h5"
     target = tmp_path / ("machinelabels-iter0.h5" if table.descriptor.data_fields.has_likelihood else human)
-    write_labeled_data(table, target, replaces=None)
+    # Rewritten in the shape it was read with, so DeepLabCut reads the same table.
+    write_labeled_data(table, target, header=file.wide_header, replaces=None)
     return target
+
+
+def _as_written(frame: "pd.DataFrame") -> "pd.DataFrame":
+    """x and y float32, likelihood float64 (``VALUE_DTYPES``), values unchanged."""
+
+    from dlccore.io.labeled_data.model import VALUE_DTYPES
+
+    coords = frame.columns.get_level_values(-1)
+    return frame.astype({column: VALUE_DTYPES[coord] for column, coord in zip(frame.columns, coords, strict=True)})
 
 
 def test_every_single_key_h5_fixture_is_found() -> None:
@@ -353,9 +363,9 @@ def test_deeplabcut_reads_a_rewritten_labels_file_as_the_original(tmp_path: Path
     pd = pytest.importorskip("pandas")
     source = LABELED_DATA_FIXTURES / filename
 
-    pd.testing.assert_frame_equal(
-        _deeplabcut_read(_rewrite(source, tmp_path)), _deeplabcut_read(source), check_exact=True
-    )
+    rewritten = _deeplabcut_read(_rewrite(source, tmp_path))
+
+    pd.testing.assert_frame_equal(rewritten, _as_written(_deeplabcut_read(source)), check_exact=True)
 
 
 def test_deeplabcut_sees_one_moved_point_in_a_rewritten_labels_file(tmp_path: Path) -> None:
@@ -366,7 +376,7 @@ def test_deeplabcut_sees_one_moved_point_in_a_rewritten_labels_file(tmp_path: Pa
     with pytest.raises(AssertionError):
         pd.testing.assert_frame_equal(
             _deeplabcut_read(_rewrite(source, tmp_path, move_one_point=True)),
-            _deeplabcut_read(source),
+            _as_written(_deeplabcut_read(source)),
             check_exact=True,
         )
 
