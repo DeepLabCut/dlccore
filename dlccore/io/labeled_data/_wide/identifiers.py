@@ -56,7 +56,7 @@ class KeypointIdentifier:
 class KeypointIdentifiers(Sequence[KeypointIdentifier]):
     """The identifiers of a wide header's keypoints, in stored column order.
 
-    ``descriptor_of`` (``_wide.header``) reads ``individuals``, ``bodyparts`` and ``unique_bodyparts`` from it to
+    ``descriptor_of`` (``_wide.descriptor``) reads ``individuals``, ``bodyparts`` and ``unique_bodyparts`` from it to
     build the header's ``LabeledDataDescriptor``.
     Outside ``_wide``, keypoints are described by that descriptor
     (``LabeledData.descriptor``, ``LabeledDataArrays.descriptor``), not by this type.

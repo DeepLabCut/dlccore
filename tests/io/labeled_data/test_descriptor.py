@@ -22,7 +22,8 @@ from dlccore.io.labeled_data import (
     LabeledDataDescriptor,
     WideHeader,
 )
-from dlccore.io.labeled_data._wide.header import classify_labeled_data_header, descriptor_of
+from dlccore.io.labeled_data._wide.descriptor import descriptor_of
+from dlccore.io.labeled_data._wide.header import classify_labeled_data_header
 
 HUMAN = KeypointDataFields.make_2d(with_likelihood=False)
 SINGLE = LabeledDataDescriptor(scorer="me", bodyparts=("nose", "tail"), individuals=("mouse",), data_fields=HUMAN)

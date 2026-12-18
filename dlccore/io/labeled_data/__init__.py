@@ -19,7 +19,8 @@
 ``_checks`` is internal to dlccore.
 ``_wide``, DeepLabCut's stored table, is internal to dlccore:
 
-- ``_wide.header``: classifies the column header (``LabeledDataHeader``) and describes it (``descriptor_of``).
+- ``_wide.header``: classifies the column header (``LabeledDataHeader``).
+- ``_wide.descriptor``: describes a header (``descriptor_of``), raising through the header checks in ``_checks``.
 - ``_wide.identifiers``: ``KeypointIdentifier(s)``, one ``(scorer, individual, bodypart)`` per header keypoint,
   with unique bodyparts under the individual ``"single"`` (``model.UNIQUE_BODYPARTS_INDIVIDUAL``).
 - ``_wide.row_index``: classifies the row index into frame paths (``LabeledDataRowIndex``).

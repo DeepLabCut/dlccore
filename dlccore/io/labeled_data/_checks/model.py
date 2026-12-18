@@ -16,7 +16,7 @@ from __future__ import annotations
 from pathlib import PurePath
 from typing import TYPE_CHECKING
 
-from dlccore.io.labeled_data.model import BodypartScope, KeypointIdentifier
+from dlccore.io.labeled_data.model import KeypointName
 from dlccore.io.suffixes import HUMAN_LABELS_PREFIX
 
 if TYPE_CHECKING:
@@ -33,35 +33,10 @@ def likelihood_in_human_labels(labels: LabeledData, path: PurePath) -> bool:
         path: The file they were read from, or are about to be written to.
     """
 
-    return labels.data_fields.has_likelihood and path.name.startswith(HUMAN_LABELS_PREFIX)
+    return labels.descriptor.data_fields.has_likelihood and path.name.startswith(HUMAN_LABELS_PREFIX)
 
 
-def missing_keypoints(labels: LabeledData) -> tuple[KeypointIdentifier, ...]:
-    """Return the bodyparts an individual lacks although another individual of the same scorer has them.
-
-    Unique bodyparts (individual ``"single"``) are not compared with individuals' bodyparts.
-
-    Returns:
-        One keypoint per missing (individual, bodypart), ordered by scorer, then individual, then bodypart, each in
-        order of first appearance.
-    """
-
-    keypoints = [k for k in labels.identifiers if k.scope is BodypartScope.INDIVIDUAL]
-    present = {(k.scorer, k.individual, k.bodypart) for k in keypoints}
-    missing = []
-    for scorer in dict.fromkeys(k.scorer for k in keypoints):
-        individuals = dict.fromkeys(k.individual for k in keypoints if k.scorer == scorer)
-        bodyparts = dict.fromkeys(k.bodypart for k in keypoints if k.scorer == scorer)
-        missing += [
-            KeypointIdentifier(scorer, individual, bodypart)
-            for individual in individuals
-            for bodypart in bodyparts
-            if (scorer, individual, bodypart) not in present
-        ]
-    return tuple(missing)
-
-
-def keypoints_with_empty_individual(labels: LabeledData) -> tuple[KeypointIdentifier, ...]:
+def keypoints_with_empty_individual(labels: LabeledData) -> tuple[KeypointName, ...]:
     """Return any keypoint with individual ``""``, in keypoint order.
 
     DeepLabCut never writes this, the header either names the individual or has no individuals level.
@@ -69,4 +44,4 @@ def keypoints_with_empty_individual(labels: LabeledData) -> tuple[KeypointIdenti
     Any data that shows this should be considered malformed.
     """
 
-    return tuple(k for k in labels.identifiers if k.individual == "")
+    return tuple(k for k in labels.descriptor.keypoints() if k.individual == "")
