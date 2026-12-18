@@ -9,6 +9,7 @@
 # Licensed under GNU Lesser General Public License v3.0
 #
 
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -17,9 +18,12 @@ import pytest
 from dlccore.io.labeled_data import KeypointDataFields, LabeledDataArrays, LabeledDataDescriptor, WideHeader
 from dlccore.io.labeled_data._wide.from_long import long_to_wide
 from dlccore.io.labeled_data._wide.header import DEFAULT_INDIVIDUAL
-from dlccore.io.labeled_data._wide.to_long import wide_df_to_long
+from dlccore.io.labeled_data._wide.storage import read_wide_labeled_data
+from dlccore.io.labeled_data._wide.to_long import wide_df_to_long, wide_to_long
 from dlccore.io.labeled_data.long.model import LabeledData
 
+FIXTURES_DIR = Path(__file__).parents[2] / "fixtures" / "labeled_data"
+FIXTURES = sorted(path.name for path in FIXTURES_DIR.glob("*") if path.suffix in {".h5", ".csv"})
 THREE_LEVEL_NAMES = WideHeader.THREE_LEVELS.level_names
 FOUR_LEVEL_NAMES = WideHeader.FOUR_LEVELS.level_names
 PARTS = pd.MultiIndex.from_tuples([("labeled-data", "s1", "img0.png"), ("labeled-data", "s1", "img1.png")])
@@ -32,6 +36,24 @@ def _labels(columns: list[tuple[str, ...]], rows: list[list[float]], index: obje
 
 def _single_animal_columns(coords: tuple[str, ...] = ("x", "y")) -> list[tuple[str, ...]]:
     return [("Sc", bodypart, coord) for bodypart in ("nose", "tail") for coord in coords]
+
+
+def test_every_fixture_is_found() -> None:
+    # Control: an empty glob would let the parametrized test below pass by running nothing.
+    assert len(FIXTURES) == 10
+
+
+@pytest.mark.parametrize("name", FIXTURES)
+def test_every_fixture_round_trips_through_wide(name: str) -> None:
+    storage = read_wide_labeled_data(FIXTURES_DIR / name)
+    long = wide_to_long(storage.dataframe, storage.header, storage.row_index)
+
+    header = storage.header.wide_header
+    assert header is not None
+
+    wide = long_to_wide(long, header=header)
+    pd.testing.assert_frame_equal(wide_df_to_long(wide).to_long_df(), long.to_long_df())
+    assert wide.columns.names == list(storage.dataframe.columns.names)
 
 
 def test_the_wide_table_is_deeplabcuts_current_form() -> None:
